@@ -36,6 +36,11 @@ pub enum RefusalCode {
     /// Double signing at same height/round (Cosmos)
     CosmosDoubleSigning,
 
+    /// Request is below the validator's EIP-3076 low watermark: block slot lower
+    /// than the lowest signed slot, or attestation source/target lower than the
+    /// lowest signed source/target (Ethereum)
+    BelowLowWatermark,
+
     // General refusals
     /// Safety state continuity violated
     StateRollback,
@@ -65,6 +70,7 @@ impl RefusalCode {
             | RefusalCode::DoubleVote
             | RefusalCode::SurroundVote
             | RefusalCode::CosmosDoubleSigning
+            | RefusalCode::BelowLowWatermark
             | RefusalCode::StateRollback => 412, // Precondition Failed
             RefusalCode::InvalidRequest
             | RefusalCode::UnsupportedDomain
@@ -86,6 +92,9 @@ impl RefusalCode {
             }
             RefusalCode::CosmosDoubleSigning => {
                 "Slashing protection: already signed different message at same height/round"
+            }
+            RefusalCode::BelowLowWatermark => {
+                "Slashing protection: request is below the lowest signed slot or epoch"
             }
             RefusalCode::StateRollback => "State integrity: safety state continuity violated",
             RefusalCode::InvalidRequest => "Invalid signing request",

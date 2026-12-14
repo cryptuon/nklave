@@ -44,8 +44,17 @@ impl EthereumPolicy {
                 );
                 PolicyDecision::Refuse(RefusalCode::DoubleProposal)
             }
+        } else if state
+            .eth_block_signing_roots()
+            .and_then(|roots| roots.keys().next().copied())
+            .is_some_and(|min_slot| slot < min_slot)
+        {
+            // EIP-3076: refuse blocks below the lowest signed slot. History may be
+            // incomplete (minimal interchange import, pruning), so a missing record
+            // below the watermark does not prove the slot was never signed.
+            tracing::warn!(slot = slot, "Block proposal below low watermark");
+            PolicyDecision::Refuse(RefusalCode::BelowLowWatermark)
         } else {
-            // No block signed for this slot yet
             PolicyDecision::Allow
         }
     }
@@ -99,6 +108,25 @@ impl EthereumPolicy {
                 "Surround vote detected"
             );
             return PolicyDecision::Refuse(RefusalCode::SurroundVote);
+        }
+
+        // EIP-3076 low watermarks: refuse a source epoch below the lowest signed
+        // source, or a target epoch below the lowest signed target. History may be
+        // incomplete (minimal interchange import, pruning), so these bounds are
+        // what keeps an unknown older attestation from being contradicted.
+        if let Some(history) = state.eth_attestation_history() {
+            let min_source = history.iter().map(|((s, _), _)| s).min();
+            let min_target = history.iter().map(|((_, t), _)| t).min();
+            if min_source.is_some_and(|m| source_epoch < m)
+                || min_target.is_some_and(|m| target_epoch < m)
+            {
+                tracing::warn!(
+                    source_epoch = source_epoch,
+                    target_epoch = target_epoch,
+                    "Attestation below low watermark"
+                );
+                return PolicyDecision::Refuse(RefusalCode::BelowLowWatermark);
+            }
         }
 
         PolicyDecision::Allow
@@ -288,6 +316,52 @@ mod tests {
         assert_eq!(
             policy.check_attestation(&state, 6, 9, &make_root(4)),
             PolicyDecision::Refuse(RefusalCode::SurroundVote)
+        );
+    }
+
+    #[test]
+    fn test_block_below_low_watermark_refused() {
+        // Simulates a minimal EIP-3076 import that only carries the latest block.
+        let policy = EthereumPolicy::new();
+        let mut state = ValidatorState::new([0u8; 48]);
+        state.record_block_signing(1000, make_root(1));
+
+        assert_eq!(
+            policy.check_block_proposal(&state, 999, &make_root(2)),
+            PolicyDecision::Refuse(RefusalCode::BelowLowWatermark)
+        );
+        assert_eq!(
+            policy.check_block_proposal(&state, 1001, &make_root(2)),
+            PolicyDecision::Allow
+        );
+    }
+
+    #[test]
+    fn test_attestation_below_low_watermark_refused() {
+        // Simulates a minimal EIP-3076 import that only carries the latest attestation.
+        let policy = EthereumPolicy::new();
+        let mut state = ValidatorState::new([0u8; 48]);
+        state.record_attestation_signing(100, 105, make_root(1));
+
+        // Source below the lowest signed source (not a double or surround vote)
+        assert_eq!(
+            policy.check_attestation(&state, 99, 100, &make_root(2)),
+            PolicyDecision::Refuse(RefusalCode::BelowLowWatermark)
+        );
+        // Target below the lowest signed target, same source (not a surround)
+        assert_eq!(
+            policy.check_attestation(&state, 100, 103, &make_root(2)),
+            PolicyDecision::Refuse(RefusalCode::BelowLowWatermark)
+        );
+        // Moving forward is fine
+        assert_eq!(
+            policy.check_attestation(&state, 105, 106, &make_root(2)),
+            PolicyDecision::Allow
+        );
+        // Re-signing the identical attestation stays idempotent
+        assert_eq!(
+            policy.check_attestation(&state, 100, 105, &make_root(1)),
+            PolicyDecision::Allow
         );
     }
 }
