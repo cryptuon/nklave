@@ -1,38 +1,49 @@
 # Security Policy
 
+nklave is security software: its job is to refuse slashable signatures. A bug that lets a slashable message get signed, lets keys leak, or bypasses authentication is a vulnerability, even though the project is experimental.
+
 ## Reporting a vulnerability
 
-If you believe you've found a security vulnerability, please report it privately to **me@dipankar.name** rather than opening a public issue. Expect an initial acknowledgement within 48 hours.
+Please report vulnerabilities privately. Do not open a public issue, pull request or discussion.
 
-When reporting, please include:
+1. **Preferred:** use GitHub private vulnerability reporting. Go to the [Security tab](https://github.com/cryptuon/nklave/security) and choose **Report a vulnerability**.
+2. **Fallback:** email **contact@cryptuon.com** with "nklave security" in the subject.
 
-- A description of the vulnerability and its potential impact
-- Steps to reproduce, or a proof-of-concept where possible
-- The affected version (or commit) of the project
-- Any mitigations or workarounds you've identified
+Please include:
+
+- A description of the problem and its impact (for example "a client can obtain a signature for a conflicting attestation")
+- Steps to reproduce or a proof of concept, using test keys only
+- The commit or version you tested
+- Any mitigation you know of
+
+We aim to acknowledge reports within 3 working days.
 
 ## Coordinated disclosure
 
-We'll work with you to understand the issue, assess severity, and prepare a fix. We ask that you:
+We will work with you to confirm the issue, agree on severity and prepare a fix. Please:
 
-- Give a reasonable window for a fix to land before any public disclosure
-- Avoid testing against shared infrastructure, third-party services, or other users' data
-- Don't use the vulnerability beyond what's needed to demonstrate it
+- Allow a reasonable window for a fix before public disclosure
+- Use throwaway keys on a local setup or a public testnet (Hoodi or Ephemery), never real validator keys or other people's infrastructure
+- Do not use the issue beyond what is needed to demonstrate it
 
-Once a fix is shipped, we're happy to credit the reporter in release notes unless they prefer to remain anonymous.
+We are happy to credit reporters in the release notes unless you would rather stay anonymous.
 
 ## Scope
 
-This policy covers the source code in this repository. It does not cover:
+In scope: the code in this repository, including the Helm chart and Docker files.
 
-- Third-party dependencies (please report those upstream first)
-- Issues in user infrastructure caused by misconfiguration
-- Vulnerabilities that require physical access to the system
+Out of scope:
+
+- Vulnerabilities in third-party dependencies (please report those upstream first; tell us if nklave is affected)
+- Problems caused only by running without authentication or TLS, which the README marks as development-only
+- Attacks that need physical access to the machine
+
+Known limitations are tracked in public issues, for example signing-root verification (#1). Reporting a new way to exploit one of them is still welcome through the private channels above.
 
 ## Supported versions
 
-This project is under active development. Security fixes are typically applied to the `main` branch and the most recent tagged release. Older versions may not receive backports unless specifically requested.
+nklave has not had a stable release. Fixes land on `main` and in the next tagged release. There are no backports to older versions.
 
-## Out-of-scope research
+## Bug bounty
 
-We don't operate a bug bounty program. Reports are appreciated, and credit is given for valid findings, but we don't offer monetary rewards at this time.
+There is no bug bounty programme. Valid reports are credited.
