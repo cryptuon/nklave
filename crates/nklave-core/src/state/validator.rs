@@ -246,6 +246,27 @@ impl ValidatorState {
         }
     }
 
+    /// Attestation history for an Ethereum validator, whichever layout it uses
+    ///
+    /// Returns the `chain_state` history for new-format states and the legacy
+    /// top-level history otherwise. `None` for Cosmos validators.
+    pub fn eth_attestation_history(&self) -> Option<&AttestationHistory> {
+        match &self.chain_state {
+            Some(ChainState::Ethereum(state)) => Some(&state.attestation_history),
+            Some(ChainState::Cosmos(_)) => None,
+            None => Some(&self.attestation_history),
+        }
+    }
+
+    /// Signed block slots for an Ethereum validator, whichever layout it uses
+    pub fn eth_block_signing_roots(&self) -> Option<&BTreeMap<u64, [u8; 32]>> {
+        match &self.chain_state {
+            Some(ChainState::Ethereum(state)) => Some(&state.block_signing_roots),
+            Some(ChainState::Cosmos(_)) => None,
+            None => Some(&self.block_signing_roots),
+        }
+    }
+
     /// Prune old entries to limit memory usage
     /// Keeps entries within the weak subjectivity period
     pub fn prune(&mut self, min_slot: u64, min_epoch: u64) {

@@ -106,10 +106,11 @@ impl EthereumPolicy {
 
     /// Check if any attestation exists for the given target epoch
     fn has_attestation_for_target(&self, state: &ValidatorState, target_epoch: u64) -> bool {
-        state
-            .attestation_history
-            .iter()
-            .any(|((_, target), _)| target == target_epoch)
+        state.eth_attestation_history().is_some_and(|history| {
+            history
+                .iter()
+                .any(|((_, target), _)| target == target_epoch)
+        })
     }
 
     /// Check if the attestation would create a surround vote condition
@@ -123,12 +124,13 @@ impl EthereumPolicy {
         source_epoch: u64,
         target_epoch: u64,
     ) -> bool {
+        let Some(history) = state.eth_attestation_history() else {
+            return false;
+        };
+
         // Check if new attestation surrounds any existing attestation
         // For each existing attestation with source > new_source and target < new_target
-        if let Some(min_target) = state
-            .attestation_history
-            .get_min_target_for_source_gt(source_epoch)
-        {
+        if let Some(min_target) = history.get_min_target_for_source_gt(source_epoch) {
             if min_target < target_epoch {
                 // Found an existing attestation that would be surrounded
                 return true;
@@ -137,10 +139,7 @@ impl EthereumPolicy {
 
         // Check if new attestation is surrounded by any existing attestation
         // For each existing attestation with source < new_source, check if target > new_target
-        if let Some(max_target) = state
-            .attestation_history
-            .get_max_target_for_source_lt(source_epoch)
-        {
+        if let Some(max_target) = history.get_max_target_for_source_lt(source_epoch) {
             if max_target > target_epoch {
                 // Found an existing attestation that surrounds the new one
                 return true;
@@ -264,5 +263,31 @@ mod tests {
         // 3 < 5 < 10 < 12
         let decision = policy.check_attestation(&state, 5, 10, &root2);
         assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::SurroundVote));
+    }
+
+    #[test]
+    fn test_new_format_state_detects_double_vote_and_surround() {
+        // States built with `new_ethereum` keep history in `chain_state`. The
+        // policy used to read only the legacy top-level history, so these
+        // checks were silently skipped for new-format states.
+        let policy = EthereumPolicy::new();
+        let mut state = ValidatorState::new_ethereum([0u8; 48]);
+        state.record_attestation_signing(5, 10, make_root(1));
+
+        // Different source, same target: double vote
+        assert_eq!(
+            policy.check_attestation(&state, 6, 10, &make_root(2)),
+            PolicyDecision::Refuse(RefusalCode::DoubleVote)
+        );
+        // Surrounds (5, 10)
+        assert_eq!(
+            policy.check_attestation(&state, 3, 12, &make_root(3)),
+            PolicyDecision::Refuse(RefusalCode::SurroundVote)
+        );
+        // Surrounded by (5, 10)
+        assert_eq!(
+            policy.check_attestation(&state, 6, 9, &make_root(4)),
+            PolicyDecision::Refuse(RefusalCode::SurroundVote)
+        );
     }
 }
