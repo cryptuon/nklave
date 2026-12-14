@@ -160,8 +160,7 @@ examples/archive/
 *.swo
 *~
 
-# Maturin build artifacts
-Cargo.lock
+# Rust build output (Cargo.lock is committed: this workspace ships binaries)
 target/
 *.whl
 
@@ -174,3 +173,8 @@ target/
 # mkdocs (documentation/)
 documentation/site/
 documentation/.venv/
+
+# UI dependencies and local build output (crates/nklave-api/ui-dist is the committed embed)
+ui/node_modules/
+ui/dist/
+node_modules/
