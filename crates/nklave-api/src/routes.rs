@@ -288,7 +288,7 @@ pub fn create_router_with_config(state: Arc<AppState>, config: ApiConfig) -> Rou
 }
 
 /// Full configuration for creating a router with authentication
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct FullApiConfig {
     /// Basic API configuration
     pub api: ApiConfig,
@@ -296,16 +296,6 @@ pub struct FullApiConfig {
     pub auth: Option<AuthConfig>,
     /// Authorization configuration
     pub authz: AuthzConfig,
-}
-
-impl Default for FullApiConfig {
-    fn default() -> Self {
-        Self {
-            api: ApiConfig::default(),
-            auth: None,
-            authz: AuthzConfig::default(),
-        }
-    }
 }
 
 impl FullApiConfig {

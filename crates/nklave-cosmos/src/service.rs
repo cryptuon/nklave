@@ -215,7 +215,7 @@ impl CosmosSigningService {
                     let msg_type = vote_info
                         .msg_type
                         .to_core_type()
-                        .ok_or_else(|| (CosmosError::InvalidVoteType(vote.r#type), None))?;
+                        .ok_or((CosmosError::InvalidVoteType(vote.r#type), None))?;
 
                     cosmos_state.record_vote(
                         vote_info.height,
@@ -360,7 +360,7 @@ impl CosmosSigningService {
     ) -> Option<&'a Ed25519Keypair> {
         for keypair in keypairs.values() {
             let tendermint_addr = keypair.tendermint_address();
-            if address.len() >= 20 && &tendermint_addr[..] == &address[..20] {
+            if address.len() >= 20 && tendermint_addr[..] == address[..20] {
                 return Some(keypair);
             }
         }

@@ -11,7 +11,7 @@ fn bench_bls_sign(c: &mut Criterion) {
 }
 
 fn bench_bls_keygen(c: &mut Criterion) {
-    c.bench_function("bls_keygen", |b| b.iter(|| BlsKeypair::generate()));
+    c.bench_function("bls_keygen", |b| b.iter(BlsKeypair::generate));
 }
 
 fn bench_block_proposal_signing(c: &mut Criterion) {

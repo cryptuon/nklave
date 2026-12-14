@@ -294,8 +294,8 @@ impl SecureDecisionLog {
             }
 
             // Decrypt if needed
-            let json = if self.config.encryption_key.is_some() {
-                Self::decrypt_data(self.config.encryption_key.as_ref().unwrap(), seq, data)?
+            let json = if let Some(encryption_key) = self.config.encryption_key.as_ref() {
+                Self::decrypt_data(encryption_key, seq, data)?
             } else {
                 data.to_string()
             };

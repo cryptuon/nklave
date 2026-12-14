@@ -248,7 +248,7 @@ mod implementation {
             let keypairs = self.keypairs.read().unwrap();
             let keypair = keypairs
                 .get(pubkey)
-                .ok_or_else(|| KeyProviderError::KeyNotFound(*pubkey))?;
+                .ok_or(KeyProviderError::KeyNotFound(*pubkey))?;
 
             let signature = keypair.sign(message);
             Ok(signature.to_bytes())

@@ -48,12 +48,12 @@ impl LocalKeyProvider {
     pub fn add_keypair(&self, keypair: BlsKeypair) -> bool {
         let pubkey = keypair.public_key_bytes();
         let mut map = self.keypairs.write().unwrap();
-        if map.contains_key(&pubkey) {
-            false
-        } else {
-            map.insert(pubkey, keypair);
+        if let std::collections::hash_map::Entry::Vacant(e) = map.entry(pubkey) {
+            e.insert(keypair);
             debug!(pubkey = %hex::encode(pubkey), "Added keypair to LocalKeyProvider");
             true
+        } else {
+            false
         }
     }
 
@@ -117,7 +117,7 @@ impl KeyProvider for LocalKeyProvider {
         let keypairs = self.keypairs.read().unwrap();
         let keypair = keypairs
             .get(pubkey)
-            .ok_or_else(|| KeyProviderError::KeyNotFound(*pubkey))?;
+            .ok_or(KeyProviderError::KeyNotFound(*pubkey))?;
 
         let signature = keypair.sign(message);
         Ok(signature.to_bytes())

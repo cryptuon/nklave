@@ -165,7 +165,7 @@ pub fn canonical_vote_sign_bytes(chain_id: &str, vote: &Vote) -> Vec<u8> {
                     }
                 }),
             }),
-        timestamp: vote.timestamp.clone(),
+        timestamp: vote.timestamp,
         chain_id: chain_id.to_string(),
     };
 
@@ -198,7 +198,7 @@ pub fn canonical_proposal_sign_bytes(chain_id: &str, proposal: &Proposal) -> Vec
                     }
                 }),
             }),
-        timestamp: proposal.timestamp.clone(),
+        timestamp: proposal.timestamp,
         chain_id: chain_id.to_string(),
     };
 

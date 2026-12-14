@@ -7,11 +7,11 @@ use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::net::TcpStream;
+use tokio_rustls::rustls::{crypto::CryptoProvider, version::TLS13};
 use tokio_rustls::rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore, ServerConfig,
 };
-use tokio_rustls::rustls::{crypto::CryptoProvider, version::TLS13};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tracing::{debug, info};
 
@@ -152,9 +152,9 @@ impl ReplicationTlsConfig {
                     crypto_provider(),
                 )
                 .build()
-                    .map_err(|e| {
-                        TlsError::Configuration(format!("Failed to build client verifier: {}", e))
-                    })?;
+                .map_err(|e| {
+                    TlsError::Configuration(format!("Failed to build client verifier: {}", e))
+                })?;
 
             ServerConfig::builder_with_provider(crypto_provider())
                 .with_protocol_versions(&[&TLS13])

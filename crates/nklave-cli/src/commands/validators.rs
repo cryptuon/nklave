@@ -245,8 +245,8 @@ pub async fn watermarks(api_url: &str, pubkey: Option<&str>, format: OutputForma
         }
     }
 
-    if validators.is_empty() && pubkey.is_some() {
-        anyhow::bail!("No validator found matching pubkey: {}", pubkey.unwrap());
+    if let (true, Some(pubkey)) = (validators.is_empty(), pubkey) {
+        anyhow::bail!("No validator found matching pubkey: {}", pubkey);
     }
 
     let list = WatermarkList { validators };

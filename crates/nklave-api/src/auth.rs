@@ -15,9 +15,10 @@ use axum::{
 use std::sync::Arc;
 
 /// Authentication mode configuration
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum AuthMode {
     /// No authentication required (development only)
+    #[default]
     None,
 
     /// Bearer token authentication with one or more valid tokens
@@ -35,12 +36,6 @@ pub enum AuthMode {
         /// Valid bearer tokens
         tokens: Vec<String>,
     },
-}
-
-impl Default for AuthMode {
-    fn default() -> Self {
-        AuthMode::None
-    }
 }
 
 /// Authentication configuration

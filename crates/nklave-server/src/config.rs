@@ -241,7 +241,7 @@ fn default_require_client_cert() -> bool {
 }
 
 /// Logging configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LoggingConfig {
     /// Enable audit log encryption
     #[serde(default)]
@@ -260,17 +260,6 @@ pub struct LoggingConfig {
     /// Log rotation configuration
     #[serde(default)]
     pub rotation: LogRotationConfig,
-}
-
-impl Default for LoggingConfig {
-    fn default() -> Self {
-        Self {
-            encrypt: false,
-            hmac_key: None,
-            encryption_key: None,
-            rotation: LogRotationConfig::default(),
-        }
-    }
 }
 
 /// Log rotation configuration

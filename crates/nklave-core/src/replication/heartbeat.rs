@@ -33,7 +33,7 @@ impl Default for HeartbeatConfig {
 }
 
 /// Heartbeat state tracked by the monitor
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct HeartbeatState {
     /// Last received heartbeat timestamp (unix ms)
     pub last_heartbeat_ms: u64,
@@ -49,18 +49,6 @@ pub struct HeartbeatState {
 
     /// Whether the primary is considered alive
     pub primary_alive: bool,
-}
-
-impl Default for HeartbeatState {
-    fn default() -> Self {
-        Self {
-            last_heartbeat_ms: 0,
-            last_sequence: 0,
-            last_state_hash: [0u8; 32],
-            missed_count: 0,
-            primary_alive: false,
-        }
-    }
 }
 
 /// Heartbeat monitor for tracking primary liveness
@@ -243,11 +231,10 @@ pub fn start_heartbeat_checker(
         loop {
             tokio::select! {
                 _ = tokio::time::sleep(check_interval) => {
-                    if monitor.check_timeout() {
-                        if monitor.record_missed() {
+                    if monitor.check_timeout()
+                        && monitor.record_missed() {
                             warn!("Heartbeat timeout - triggering failover");
                         }
-                    }
                 }
                 _ = shutdown_rx.changed() => {
                     if *shutdown_rx.borrow() {
