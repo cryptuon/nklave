@@ -510,8 +510,10 @@ impl Config {
         let contents = std::fs::read_to_string(path)
             .with_context(|| format!("Failed to read config file: {}", path.display()))?;
 
-        toml::from_str(&contents)
-            .with_context(|| format!("Failed to parse config file: {}", path.display()))
+        let mut config: Self = toml::from_str(&contents)
+            .with_context(|| format!("Failed to parse config file: {}", path.display()))?;
+        config.merge_sections();
+        Ok(config)
     }
 
     /// Apply environment variable overrides
@@ -604,34 +606,41 @@ impl Config {
             .with_context(|| format!("Failed to write config file: {}", path.display()))
     }
 
-    /// Get the effective listen address (prefers new config, falls back to legacy)
-    pub fn effective_listen_addr(&self) -> SocketAddr {
-        self.server.listen_addr
-    }
-
-    /// Get the effective keys directory
-    pub fn effective_keys_dir(&self) -> &PathBuf {
-        &self.server.keys_dir
-    }
-
-    /// Get the effective data directory
-    pub fn effective_data_dir(&self) -> &PathBuf {
-        &self.server.data_dir
-    }
-
-    /// Get the effective TLS configuration
-    pub fn effective_tls(&self) -> Option<&TlsConfig> {
-        self.server.tls.as_ref().or(self.tls.as_ref())
-    }
-
-    /// Get the effective metrics address
-    pub fn effective_metrics_addr(&self) -> Option<SocketAddr> {
-        self.server.metrics_addr.or(self.metrics_addr)
-    }
-
-    /// Get the effective auth configuration
-    pub fn effective_auth(&self) -> Option<&AuthConfig> {
-        self.api.auth.as_ref().or(self.auth.as_ref())
+    /// Copy values set in the `[server]` and `[api]` sections onto the top-level
+    /// fields that the server binary reads.
+    ///
+    /// The top-level fields are the legacy layout; `[server]` / `[api]` are the
+    /// documented layout and the one the Helm chart renders. Previously the
+    /// sectioned values were parsed but never used, so `[server] listen_addr`,
+    /// `[server.tls]` and `[api.auth]` were silently ignored (an operator who set
+    /// `[api.auth]` got an unauthenticated API). A sectioned value wins whenever it
+    /// differs from the default.
+    fn merge_sections(&mut self) {
+        let defaults = ServerConfig::default();
+        if self.server.listen_addr != defaults.listen_addr {
+            self.listen_addr = self.server.listen_addr;
+        }
+        if self.server.keys_dir != defaults.keys_dir {
+            self.keys_dir = self.server.keys_dir.clone();
+        }
+        if self.server.data_dir != defaults.data_dir {
+            self.data_dir = self.server.data_dir.clone();
+        }
+        if self.server.checkpoint_interval_secs != defaults.checkpoint_interval_secs {
+            self.checkpoint_interval_secs = self.server.checkpoint_interval_secs;
+        }
+        if self.server.checkpoint_backup_count != defaults.checkpoint_backup_count {
+            self.checkpoint_backup_count = self.server.checkpoint_backup_count;
+        }
+        if self.server.tls.is_some() {
+            self.tls = self.server.tls.clone();
+        }
+        if self.server.metrics_addr.is_some() {
+            self.metrics_addr = self.server.metrics_addr;
+        }
+        if self.api.auth.is_some() {
+            self.auth = self.api.auth.clone();
+        }
     }
 }
 
@@ -656,5 +665,45 @@ mod tests {
 
         let loaded = Config::load(&path).unwrap();
         assert_eq!(loaded.listen_addr, config.listen_addr);
+    }
+
+    #[test]
+    fn test_sectioned_config_is_applied() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+[server]
+listen_addr = "0.0.0.0:9100"
+data_dir = "/var/lib/nklave"
+
+[server.tls]
+cert_path = "/etc/nklave/tls.crt"
+key_path = "/etc/nklave/tls.key"
+
+[api.auth]
+mode = "bearer"
+tokens = ["t1"]
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.listen_addr, "0.0.0.0:9100".parse().unwrap());
+        assert_eq!(config.data_dir, PathBuf::from("/var/lib/nklave"));
+        assert!(config.tls.is_some());
+        assert!(matches!(config.auth, Some(AuthConfig::Bearer { .. })));
+    }
+
+    #[test]
+    fn test_legacy_top_level_config_still_works() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "listen_addr = \"0.0.0.0:9200\"\n").unwrap();
+
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.listen_addr, "0.0.0.0:9200".parse().unwrap());
+        assert!(config.auth.is_none());
     }
 }
