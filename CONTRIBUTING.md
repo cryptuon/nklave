@@ -1,6 +1,25 @@
 # Contributing
 
-Thanks for your interest in contributing. This project is part of an active development portfolio; APIs and behavior may change between releases. Issues and PRs are welcome.
+Thanks for your interest in contributing. nklave is experimental: APIs, config and on-disk formats may change between releases. Issues and PRs are welcome.
+
+## Pick an issue
+
+- All open work is on the public roadmap board: https://github.com/orgs/cryptuon/projects/1 (filter by repository `nklave`).
+- Labels: [`good first issue`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for small, self-contained items; [`help wanted`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) for work the maintainers would welcome; [`agent-ready`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready) for issues that name the files involved and have "Done when" criteria, so they also suit a coding agent.
+- Comment on an issue to claim it before you start, keep each PR to one issue, and link it with `Fixes #N`.
+- [`AGENTS.md`](AGENTS.md) lists the exact build, lint and test commands CI runs, and the crate layout.
+- The org-wide guide is at https://github.com/cryptuon/.github/blob/main/CONTRIBUTING.md and the code of conduct at https://github.com/cryptuon/.github/blob/main/CODE_OF_CONDUCT.md.
+- Questions are welcome in [Q&A](https://github.com/cryptuon/nklave/discussions/categories/q-a); design questions go in [Ideas](https://github.com/cryptuon/nklave/discussions/categories/ideas).
+
+## Before you push
+
+```sh
+cargo fmt --all -- --check
+RUSTFLAGS=-Dwarnings cargo clippy --workspace --all-targets
+cargo test --workspace
+```
+
+Changes to the slashing policy, validator state or signing path need tests for both the allowed and the refused case. Never use real validator keys in tests, issues or PRs.
 
 ## Reporting issues
 
@@ -39,14 +58,15 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 ## Documentation
 
 - Update the README or docs site (`documentation/`) when public behavior changes.
+- Do not add security guarantees or performance numbers to the README without a test or reproducible benchmark that backs them.
 - New features that are reachable from the public API need at least a one-paragraph note.
 
 ## Areas that need help
 
-- Documentation polish and missing examples
-- Test coverage on edge cases
-- Platform-specific bug reports
-- Real-world usage notes
+- Validator client compatibility (Lighthouse, Teku, Prysm, Lodestar, Nimbus) on Hoodi
+- EIP-3076 conformance and adversarial tests
+- CometBFT remote-signer compatibility
+- Docs that match the code (#9)
 
 ## Code of conduct
 
@@ -57,11 +77,11 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 
 ## Questions
 
-Open an issue tagged `question` if you're unsure about:
+Ask in [Discussions Q&A](https://github.com/cryptuon/nklave/discussions/categories/q-a) if you're unsure about:
 
 - Whether a contribution is in scope
 - How to set up the development environment
 - Architecture or design decisions
 - Whether a feature is planned
 
-Reaching the maintainer privately: **me@dipankar.name**.
+Reaching the maintainers privately: **contact@cryptuon.com**. Security reports go through [SECURITY.md](SECURITY.md), not public issues.
