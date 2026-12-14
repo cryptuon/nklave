@@ -2,7 +2,7 @@
 
 use crate::error::CosmosError;
 use sha2::{Digest, Sha256};
-use tendermint_proto::types::{BlockId, Vote, Proposal};
+use tendermint_proto::types::{BlockId, Proposal, Vote};
 
 /// Vote type enumeration
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,9 +32,15 @@ impl SignedMsgType {
     /// Convert to nklave-core's CosmosSignedMsgType
     pub fn to_core_type(self) -> Option<nklave_core::state::validator::CosmosSignedMsgType> {
         match self {
-            SignedMsgType::Prevote => Some(nklave_core::state::validator::CosmosSignedMsgType::Prevote),
-            SignedMsgType::Precommit => Some(nklave_core::state::validator::CosmosSignedMsgType::Precommit),
-            SignedMsgType::Proposal => Some(nklave_core::state::validator::CosmosSignedMsgType::Proposal),
+            SignedMsgType::Prevote => {
+                Some(nklave_core::state::validator::CosmosSignedMsgType::Prevote)
+            }
+            SignedMsgType::Precommit => {
+                Some(nklave_core::state::validator::CosmosSignedMsgType::Precommit)
+            }
+            SignedMsgType::Proposal => {
+                Some(nklave_core::state::validator::CosmosSignedMsgType::Proposal)
+            }
             SignedMsgType::Unknown => None,
         }
     }
@@ -139,10 +145,7 @@ pub fn hash_block_id(block_id: &BlockId) -> [u8; 32] {
 
 /// Create a canonical sign bytes for a vote
 /// This is what gets signed by the validator
-pub fn canonical_vote_sign_bytes(
-    chain_id: &str,
-    vote: &Vote,
-) -> Vec<u8> {
+pub fn canonical_vote_sign_bytes(chain_id: &str, vote: &Vote) -> Vec<u8> {
     use prost::Message;
     use tendermint_proto::types::CanonicalVote;
 
@@ -150,8 +153,10 @@ pub fn canonical_vote_sign_bytes(
         r#type: vote.r#type,
         height: vote.height,
         round: vote.round as i64,
-        block_id: vote.block_id.clone().map(|bid| {
-            tendermint_proto::types::CanonicalBlockId {
+        block_id: vote
+            .block_id
+            .clone()
+            .map(|bid| tendermint_proto::types::CanonicalBlockId {
                 hash: bid.hash,
                 part_set_header: bid.part_set_header.map(|psh| {
                     tendermint_proto::types::CanonicalPartSetHeader {
@@ -159,22 +164,20 @@ pub fn canonical_vote_sign_bytes(
                         hash: psh.hash,
                     }
                 }),
-            }
-        }),
+            }),
         timestamp: vote.timestamp.clone(),
         chain_id: chain_id.to_string(),
     };
 
     let mut buf = Vec::new();
-    canonical.encode_length_delimited(&mut buf).expect("encoding should not fail");
+    canonical
+        .encode_length_delimited(&mut buf)
+        .expect("encoding should not fail");
     buf
 }
 
 /// Create a canonical sign bytes for a proposal
-pub fn canonical_proposal_sign_bytes(
-    chain_id: &str,
-    proposal: &Proposal,
-) -> Vec<u8> {
+pub fn canonical_proposal_sign_bytes(chain_id: &str, proposal: &Proposal) -> Vec<u8> {
     use prost::Message;
     use tendermint_proto::types::CanonicalProposal;
 
@@ -183,8 +186,10 @@ pub fn canonical_proposal_sign_bytes(
         height: proposal.height,
         round: proposal.round as i64,
         pol_round: proposal.pol_round as i64,
-        block_id: proposal.block_id.clone().map(|bid| {
-            tendermint_proto::types::CanonicalBlockId {
+        block_id: proposal
+            .block_id
+            .clone()
+            .map(|bid| tendermint_proto::types::CanonicalBlockId {
                 hash: bid.hash,
                 part_set_header: bid.part_set_header.map(|psh| {
                     tendermint_proto::types::CanonicalPartSetHeader {
@@ -192,14 +197,15 @@ pub fn canonical_proposal_sign_bytes(
                         hash: psh.hash,
                     }
                 }),
-            }
-        }),
+            }),
         timestamp: proposal.timestamp.clone(),
         chain_id: chain_id.to_string(),
     };
 
     let mut buf = Vec::new();
-    canonical.encode_length_delimited(&mut buf).expect("encoding should not fail");
+    canonical
+        .encode_length_delimited(&mut buf)
+        .expect("encoding should not fail");
     buf
 }
 
@@ -212,8 +218,14 @@ mod tests {
     fn test_signed_msg_type_conversion() {
         assert_eq!(SignedMsgType::from_i32(0).unwrap(), SignedMsgType::Unknown);
         assert_eq!(SignedMsgType::from_i32(1).unwrap(), SignedMsgType::Prevote);
-        assert_eq!(SignedMsgType::from_i32(2).unwrap(), SignedMsgType::Precommit);
-        assert_eq!(SignedMsgType::from_i32(32).unwrap(), SignedMsgType::Proposal);
+        assert_eq!(
+            SignedMsgType::from_i32(2).unwrap(),
+            SignedMsgType::Precommit
+        );
+        assert_eq!(
+            SignedMsgType::from_i32(32).unwrap(),
+            SignedMsgType::Proposal
+        );
         assert!(SignedMsgType::from_i32(99).is_err());
     }
 

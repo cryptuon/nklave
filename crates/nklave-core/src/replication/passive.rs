@@ -108,7 +108,10 @@ impl PassiveHandle {
 
     /// Get the current validator states (for promotion)
     pub fn validator_states(&self) -> HashMap<[u8; 48], ValidatorState> {
-        self.validator_states.read().map(|v| v.clone()).unwrap_or_default()
+        self.validator_states
+            .read()
+            .map(|v| v.clone())
+            .unwrap_or_default()
     }
 
     /// Subscribe to failover notifications
@@ -409,7 +412,8 @@ impl PassiveReceiver {
             ReplicationMessage::Heartbeat(hb) => {
                 self.heartbeat_monitor
                     .record_heartbeat(hb.sequence, hb.state_hash);
-                self.fencing_token.store(hb.fencing_token, Ordering::Release);
+                self.fencing_token
+                    .store(hb.fencing_token, Ordering::Release);
 
                 // Calculate replication lag
                 let our_seq = self
@@ -532,12 +536,14 @@ async fn send_message(
 }
 
 /// Send a message with length prefix (generic version)
-async fn send_message_generic<S>(stream: &mut S, msg: &ReplicationMessage) -> Result<(), PassiveError>
+async fn send_message_generic<S>(
+    stream: &mut S,
+    msg: &ReplicationMessage,
+) -> Result<(), PassiveError>
 where
     S: AsyncWrite + Unpin,
 {
-    let bytes =
-        serde_json::to_vec(msg).map_err(|e| PassiveError::Serialization(e.to_string()))?;
+    let bytes = serde_json::to_vec(msg).map_err(|e| PassiveError::Serialization(e.to_string()))?;
 
     let len = bytes.len() as u32;
     stream.write_all(&len.to_be_bytes()).await?;
@@ -549,9 +555,7 @@ where
 
 /// Read a message with length prefix (legacy version for TcpStream)
 #[allow(dead_code)]
-async fn read_message(
-    stream: &mut TcpStream,
-) -> Result<Option<ReplicationMessage>, PassiveError> {
+async fn read_message(stream: &mut TcpStream) -> Result<Option<ReplicationMessage>, PassiveError> {
     read_message_generic(stream).await
 }
 
@@ -580,8 +584,8 @@ where
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
 
-    let msg = serde_json::from_slice(&buf)
-        .map_err(|e| PassiveError::Serialization(e.to_string()))?;
+    let msg =
+        serde_json::from_slice(&buf).map_err(|e| PassiveError::Serialization(e.to_string()))?;
 
     Ok(Some(msg))
 }

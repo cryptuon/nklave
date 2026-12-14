@@ -42,7 +42,9 @@ pub trait CheckpointProvider: Send + Sync {
     fn integrity(&self) -> nklave_core::state::integrity::StateIntegrity;
 
     /// Get all validator states
-    fn validator_states(&self) -> std::collections::HashMap<[u8; 48], nklave_core::state::validator::ValidatorState>;
+    fn validator_states(
+        &self,
+    ) -> std::collections::HashMap<[u8; 48], nklave_core::state::validator::ValidatorState>;
 }
 
 /// Handle for controlling the checkpoint scheduler
@@ -100,10 +102,7 @@ impl CheckpointScheduler {
     /// Start the checkpoint scheduler as a background task
     ///
     /// Returns a handle that can be used to control the scheduler.
-    pub fn start<P>(
-        provider: Arc<P>,
-        config: SchedulerConfig,
-    ) -> CheckpointSchedulerHandle
+    pub fn start<P>(provider: Arc<P>, config: SchedulerConfig) -> CheckpointSchedulerHandle
     where
         P: CheckpointProvider + 'static,
     {

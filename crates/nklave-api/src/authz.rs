@@ -69,7 +69,10 @@ impl Role {
 
     /// Predefined admin role (all permissions)
     pub fn admin() -> Self {
-        Self::new("admin", vec![Permission::Read, Permission::Sign, Permission::Admin])
+        Self::new(
+            "admin",
+            vec![Permission::Read, Permission::Sign, Permission::Admin],
+        )
     }
 }
 
@@ -221,10 +224,7 @@ pub async fn authz_middleware(
     let required_permission = authz_state.config.required_permission(path);
 
     // Get caller identity from request extensions (set by auth middleware)
-    let caller = request
-        .extensions()
-        .get::<CallerIdentity>()
-        .cloned();
+    let caller = request.extensions().get::<CallerIdentity>().cloned();
 
     // If no caller identity, allow if it's a read endpoint (public)
     // This handles the case where auth is disabled
@@ -288,11 +288,17 @@ mod tests {
         // Read endpoints
         assert_eq!(config.required_permission("/upcheck"), Permission::Read);
         assert_eq!(config.required_permission("/health"), Permission::Read);
-        assert_eq!(config.required_permission("/api/v1/eth2/publicKeys"), Permission::Read);
+        assert_eq!(
+            config.required_permission("/api/v1/eth2/publicKeys"),
+            Permission::Read
+        );
 
         // Admin endpoints
         assert_eq!(config.required_permission("/reload"), Permission::Admin);
-        assert_eq!(config.required_permission("/admin/state"), Permission::Admin);
+        assert_eq!(
+            config.required_permission("/admin/state"),
+            Permission::Admin
+        );
 
         // Sign endpoints
         assert_eq!(

@@ -117,10 +117,17 @@ impl EthereumPolicy {
     /// A surround vote occurs when:
     /// - New attestation surrounds an existing one: s_new < s_old < t_old < t_new
     /// - New attestation is surrounded by existing: s_old < s_new < t_new < t_old
-    fn is_surround_vote(&self, state: &ValidatorState, source_epoch: u64, target_epoch: u64) -> bool {
+    fn is_surround_vote(
+        &self,
+        state: &ValidatorState,
+        source_epoch: u64,
+        target_epoch: u64,
+    ) -> bool {
         // Check if new attestation surrounds any existing attestation
         // For each existing attestation with source > new_source and target < new_target
-        if let Some(min_target) = state.attestation_history.get_min_target_for_source_gt(source_epoch)
+        if let Some(min_target) = state
+            .attestation_history
+            .get_min_target_for_source_gt(source_epoch)
         {
             if min_target < target_epoch {
                 // Found an existing attestation that would be surrounded
@@ -130,7 +137,9 @@ impl EthereumPolicy {
 
         // Check if new attestation is surrounded by any existing attestation
         // For each existing attestation with source < new_source, check if target > new_target
-        if let Some(max_target) = state.attestation_history.get_max_target_for_source_lt(source_epoch)
+        if let Some(max_target) = state
+            .attestation_history
+            .get_max_target_for_source_lt(source_epoch)
         {
             if max_target > target_epoch {
                 // Found an existing attestation that surrounds the new one
@@ -194,7 +203,10 @@ mod tests {
 
         // Different block for same slot should be refused
         let decision = policy.check_block_proposal(&state, 100, &root2);
-        assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::DoubleProposal));
+        assert_eq!(
+            decision,
+            PolicyDecision::Refuse(RefusalCode::DoubleProposal)
+        );
     }
 
     #[test]

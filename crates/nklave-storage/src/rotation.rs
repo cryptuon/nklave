@@ -136,10 +136,7 @@ impl LogRotator {
 
     /// List all rotated log files, sorted by age (newest first)
     pub fn list_rotated_files(&self) -> Result<Vec<PathBuf>, RotationError> {
-        let dir = self
-            .base_path
-            .parent()
-            .unwrap_or(Path::new("."));
+        let dir = self.base_path.parent().unwrap_or(Path::new("."));
 
         let base_name = self
             .base_path
@@ -156,8 +153,7 @@ impl LogRotator {
                 if let Some(name) = path.file_name() {
                     let name_str = name.to_string_lossy();
                     // Match patterns like "decisions.log.1234567890"
-                    name_str.starts_with(&format!("{}.", base_name))
-                        && name_str != base_name
+                    name_str.starts_with(&format!("{}.", base_name)) && name_str != base_name
                 } else {
                     false
                 }

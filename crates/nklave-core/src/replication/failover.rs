@@ -126,7 +126,10 @@ impl FailoverCoordinator {
 
     /// Get current failover state
     pub fn failover_state(&self) -> FailoverState {
-        self.failover_state.read().map(|s| *s).unwrap_or(FailoverState::Normal)
+        self.failover_state
+            .read()
+            .map(|s| *s)
+            .unwrap_or(FailoverState::Normal)
     }
 
     /// Get current fencing token
@@ -154,7 +157,9 @@ impl FailoverCoordinator {
 
         // Set state to promoting
         {
-            let mut state = self.failover_state.write()
+            let mut state = self
+                .failover_state
+                .write()
                 .map_err(|_| FailoverError::LockPoisoned)?;
             *state = FailoverState::InProgress;
         }
@@ -162,7 +167,10 @@ impl FailoverCoordinator {
         info!("Starting promotion to primary");
 
         // Wait for promotion delay (allows time for other nodes to detect failure)
-        tokio::time::sleep(std::time::Duration::from_millis(self.config.promotion_delay_ms)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(
+            self.config.promotion_delay_ms,
+        ))
+        .await;
 
         // Generate new fencing token
         let new_token = self.fencing_token.fetch_add(1, Ordering::AcqRel) + 1;
@@ -180,8 +188,7 @@ impl FailoverCoordinator {
 
         // Update role
         {
-            let mut role = self.role.write()
-                .map_err(|_| FailoverError::LockPoisoned)?;
+            let mut role = self.role.write().map_err(|_| FailoverError::LockPoisoned)?;
             *role = NodeRole::Primary;
         }
 
@@ -190,7 +197,9 @@ impl FailoverCoordinator {
 
         // Update failover state
         {
-            let mut state = self.failover_state.write()
+            let mut state = self
+                .failover_state
+                .write()
                 .map_err(|_| FailoverError::LockPoisoned)?;
             *state = FailoverState::Completed;
         }
@@ -219,8 +228,7 @@ impl FailoverCoordinator {
         info!("Demoting to passive");
 
         {
-            let mut role = self.role.write()
-                .map_err(|_| FailoverError::LockPoisoned)?;
+            let mut role = self.role.write().map_err(|_| FailoverError::LockPoisoned)?;
             *role = NodeRole::Passive;
         }
 
@@ -235,8 +243,7 @@ impl FailoverCoordinator {
     /// Set role directly (for initialization)
     pub fn set_role(&self, new_role: NodeRole) -> Result<(), FailoverError> {
         {
-            let mut role = self.role.write()
-                .map_err(|_| FailoverError::LockPoisoned)?;
+            let mut role = self.role.write().map_err(|_| FailoverError::LockPoisoned)?;
             *role = new_role;
         }
 

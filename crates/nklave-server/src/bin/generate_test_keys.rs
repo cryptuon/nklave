@@ -44,8 +44,12 @@ fn main() -> Result<()> {
     }
 
     // Create output directory
-    std::fs::create_dir_all(&output_dir)
-        .with_context(|| format!("Failed to create output directory: {}", output_dir.display()))?;
+    std::fs::create_dir_all(&output_dir).with_context(|| {
+        format!(
+            "Failed to create output directory: {}",
+            output_dir.display()
+        )
+    })?;
 
     println!("Generating {} test validator key(s)...", count);
 
@@ -110,7 +114,13 @@ fn create_keystore(keypair: &BlsKeypair, password: &str) -> Result<String> {
     // Derive key using scrypt (simplified parameters for testing)
     let scrypt_params = scrypt::Params::new(14, 8, 1, 32).unwrap(); // n=16384
     let mut decryption_key = [0u8; 32];
-    scrypt::scrypt(password.as_bytes(), &salt, &scrypt_params, &mut decryption_key).unwrap();
+    scrypt::scrypt(
+        password.as_bytes(),
+        &salt,
+        &scrypt_params,
+        &mut decryption_key,
+    )
+    .unwrap();
 
     // Encrypt the secret key
     let secret_bytes = keypair.secret.to_bytes();

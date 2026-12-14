@@ -25,7 +25,8 @@ impl BlsSecretKey {
             });
         }
 
-        let inner = SecretKey::from_bytes(bytes).map_err(|e| BlsError::InvalidKey(format!("{:?}", e)))?;
+        let inner =
+            SecretKey::from_bytes(bytes).map_err(|e| BlsError::InvalidKey(format!("{:?}", e)))?;
 
         Ok(Self { inner })
     }
@@ -73,7 +74,8 @@ impl BlsPublicKey {
             });
         }
 
-        let inner = PublicKey::from_bytes(bytes).map_err(|e| BlsError::InvalidKey(format!("{:?}", e)))?;
+        let inner =
+            PublicKey::from_bytes(bytes).map_err(|e| BlsError::InvalidKey(format!("{:?}", e)))?;
 
         Ok(Self { inner })
     }
@@ -97,7 +99,9 @@ impl BlsPublicKey {
 
     /// Verify a signature
     pub fn verify(&self, message: &[u8], signature: &BlsSignature) -> bool {
-        let result = signature.inner.verify(true, message, DST, &[], &self.inner, true);
+        let result = signature
+            .inner
+            .verify(true, message, DST, &[], &self.inner, true);
         result == BLST_ERROR::BLST_SUCCESS
     }
 }
@@ -118,7 +122,8 @@ impl BlsSignature {
             });
         }
 
-        let inner = Signature::from_bytes(bytes).map_err(|e| BlsError::InvalidSignature(format!("{:?}", e)))?;
+        let inner = Signature::from_bytes(bytes)
+            .map_err(|e| BlsError::InvalidSignature(format!("{:?}", e)))?;
 
         Ok(Self { inner })
     }

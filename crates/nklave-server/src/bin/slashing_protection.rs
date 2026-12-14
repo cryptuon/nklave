@@ -86,17 +86,12 @@ fn cmd_import(args: &[String]) -> Result<()> {
     let interchange = Eip3076Interchange::import(&input_path)
         .with_context(|| format!("Failed to load EIP-3076 file: {}", input_path.display()))?;
 
-    let genesis_root = interchange.genesis_validators_root()
+    let genesis_root = interchange
+        .genesis_validators_root()
         .context("Failed to parse genesis validators root")?;
 
-    println!(
-        "Genesis validators root: 0x{}",
-        hex::encode(genesis_root)
-    );
-    println!(
-        "Number of validators in file: {}",
-        interchange.data.len()
-    );
+    println!("Genesis validators root: 0x{}", hex::encode(genesis_root));
+    println!("Number of validators in file: {}", interchange.data.len());
 
     // Load existing checkpoint or start fresh
     let checkpoint_path = data_dir.join("checkpoint.json");
@@ -178,21 +173,15 @@ fn cmd_export(args: &[String]) -> Result<()> {
         anyhow::bail!("No checkpoint found at: {}", checkpoint_path.display());
     }
 
-    let checkpoint = Checkpoint::load(&checkpoint_path)
-        .with_context(|| "Failed to load checkpoint")?;
+    let checkpoint =
+        Checkpoint::load(&checkpoint_path).with_context(|| "Failed to load checkpoint")?;
 
     let genesis_root = checkpoint
         .genesis_validators_root
         .context("Checkpoint does not have a genesis validators root")?;
 
-    println!(
-        "Genesis validators root: 0x{}",
-        hex::encode(genesis_root)
-    );
-    println!(
-        "Number of validators: {}",
-        checkpoint.validators.len()
-    );
+    println!("Genesis validators root: 0x{}", hex::encode(genesis_root));
+    println!("Number of validators: {}", checkpoint.validators.len());
 
     // Create the interchange format
     let validator_refs: Vec<_> = checkpoint.validators.values().collect();
@@ -207,11 +196,7 @@ fn cmd_export(args: &[String]) -> Result<()> {
     println!("Output saved to: {}", output_path.display());
 
     // Print summary
-    let total_blocks: usize = interchange
-        .data
-        .iter()
-        .map(|v| v.signed_blocks.len())
-        .sum();
+    let total_blocks: usize = interchange.data.iter().map(|v| v.signed_blocks.len()).sum();
     let total_attestations: usize = interchange
         .data
         .iter()

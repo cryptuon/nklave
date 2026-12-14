@@ -49,27 +49,17 @@ pub enum CosmosError {
 impl From<CosmosError> for tonic::Status {
     fn from(err: CosmosError) -> Self {
         match err {
-            CosmosError::ChainIdMismatch { .. } => {
-                tonic::Status::invalid_argument(err.to_string())
-            }
-            CosmosError::ValidatorNotFound { .. } => {
-                tonic::Status::not_found(err.to_string())
-            }
+            CosmosError::ChainIdMismatch { .. } => tonic::Status::invalid_argument(err.to_string()),
+            CosmosError::ValidatorNotFound { .. } => tonic::Status::not_found(err.to_string()),
             CosmosError::DoubleSigning { .. } => {
                 tonic::Status::failed_precondition(err.to_string())
             }
             CosmosError::InvalidVoteType(_) | CosmosError::InvalidBlockId(_) => {
                 tonic::Status::invalid_argument(err.to_string())
             }
-            CosmosError::MissingField(_) => {
-                tonic::Status::invalid_argument(err.to_string())
-            }
-            CosmosError::SigningFailed(_) => {
-                tonic::Status::internal(err.to_string())
-            }
-            CosmosError::ServiceUnavailable => {
-                tonic::Status::unavailable(err.to_string())
-            }
+            CosmosError::MissingField(_) => tonic::Status::invalid_argument(err.to_string()),
+            CosmosError::SigningFailed(_) => tonic::Status::internal(err.to_string()),
+            CosmosError::ServiceUnavailable => tonic::Status::unavailable(err.to_string()),
             CosmosError::BindError(_) | CosmosError::Internal(_) => {
                 tonic::Status::internal(err.to_string())
             }

@@ -13,9 +13,8 @@ pub mod ui;
 pub use auth::{AuthConfig, AuthMode, AuthState};
 pub use authz::{AuthzConfig, AuthzState, CallerIdentity, Permission, Role};
 pub use routes::{
-    create_router, create_router_with_config, create_router_with_auth,
-    create_router_with_ui, create_router_with_ui_and_auth,
-    ApiConfig, AppState, FullApiConfig, ReloadResult, StatusResponse,
-    DecisionsResponse, DecisionSummary, MetricsSummary,
+    create_router, create_router_with_auth, create_router_with_config, create_router_with_ui,
+    create_router_with_ui_and_auth, ApiConfig, AppState, DecisionSummary, DecisionsResponse,
+    FullApiConfig, MetricsSummary, ReloadResult, StatusResponse,
 };
 pub use ui::{serve_ui, ui_available};

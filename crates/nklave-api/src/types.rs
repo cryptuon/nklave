@@ -283,7 +283,9 @@ impl SigningRequest {
             SigningRequest::VoluntaryExit { .. } => "VOLUNTARY_EXIT",
             SigningRequest::SyncCommitteeMessage { .. } => "SYNC_COMMITTEE_MESSAGE",
             SigningRequest::SyncCommitteeSelectionProof { .. } => "SYNC_COMMITTEE_SELECTION_PROOF",
-            SigningRequest::SyncCommitteeContributionAndProof { .. } => "SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF",
+            SigningRequest::SyncCommitteeContributionAndProof { .. } => {
+                "SYNC_COMMITTEE_CONTRIBUTION_AND_PROOF"
+            }
             SigningRequest::ValidatorRegistration { .. } => "VALIDATOR_REGISTRATION",
         }
     }

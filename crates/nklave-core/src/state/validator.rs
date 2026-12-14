@@ -44,7 +44,10 @@ pub struct ValidatorState {
     /// Validator's public key (48 bytes for BLS, 32 bytes for Ed25519)
     /// For Ethereum: 48-byte BLS public key
     /// For Cosmos: 32-byte Ed25519 public key (padded to 48 bytes for compatibility)
-    #[serde(serialize_with = "serialize_bytes", deserialize_with = "deserialize_bytes")]
+    #[serde(
+        serialize_with = "serialize_bytes",
+        deserialize_with = "deserialize_bytes"
+    )]
     pub pubkey: [u8; 48],
 
     // Legacy fields for backward compatibility with existing checkpoints
@@ -205,11 +208,13 @@ impl ValidatorState {
         target_epoch: u64,
     ) -> Option<&[u8; 32]> {
         match &self.chain_state {
-            Some(ChainState::Ethereum(state)) => {
-                state.attestation_history.get_signing_root(source_epoch, target_epoch)
-            }
+            Some(ChainState::Ethereum(state)) => state
+                .attestation_history
+                .get_signing_root(source_epoch, target_epoch),
             Some(ChainState::Cosmos(_)) => None,
-            None => self.attestation_history.get_signing_root(source_epoch, target_epoch),
+            None => self
+                .attestation_history
+                .get_signing_root(source_epoch, target_epoch),
         }
     }
 
@@ -229,7 +234,8 @@ impl ValidatorState {
             }
             None => {
                 // Legacy format
-                self.attestation_history.record(source_epoch, target_epoch, signing_root);
+                self.attestation_history
+                    .record(source_epoch, target_epoch, signing_root);
                 if source_epoch > self.highest_source_epoch {
                     self.highest_source_epoch = source_epoch;
                 }
@@ -439,7 +445,8 @@ impl CosmosState {
     ///
     /// Keeps entries within the specified height range
     pub fn prune(&mut self, min_height: i64) {
-        self.signed_votes.retain(|(height, _, _), _| *height >= min_height);
+        self.signed_votes
+            .retain(|(height, _, _), _| *height >= min_height);
     }
 
     /// Get the number of tracked votes

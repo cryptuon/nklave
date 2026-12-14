@@ -81,7 +81,9 @@ impl RefusalCode {
             RefusalCode::DoubleVote => {
                 "Slashing protection: attestation already signed for target epoch"
             }
-            RefusalCode::SurroundVote => "Slashing protection: attestation would create surround vote",
+            RefusalCode::SurroundVote => {
+                "Slashing protection: attestation would create surround vote"
+            }
             RefusalCode::CosmosDoubleSigning => {
                 "Slashing protection: already signed different message at same height/round"
             }
@@ -172,7 +174,9 @@ impl SigningType {
             SigningType::VoluntaryExit => "voluntary_exit",
             SigningType::SyncCommitteeMessage => "sync_committee_message",
             SigningType::SyncCommitteeSelectionProof => "sync_committee_selection_proof",
-            SigningType::SyncCommitteeContributionAndProof => "sync_committee_contribution_and_proof",
+            SigningType::SyncCommitteeContributionAndProof => {
+                "sync_committee_contribution_and_proof"
+            }
             SigningType::ValidatorRegistration => "validator_registration",
             SigningType::CosmosPrevote => "cosmos_prevote",
             SigningType::CosmosPrecommit => "cosmos_precommit",

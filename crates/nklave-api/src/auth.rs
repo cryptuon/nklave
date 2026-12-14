@@ -96,7 +96,9 @@ impl AuthConfig {
 
     /// Check if a path is exempt from authentication
     pub fn is_unauthenticated_path(&self, path: &str) -> bool {
-        self.unauthenticated_paths.iter().any(|p| path == p || path.starts_with(&format!("{}?", p)))
+        self.unauthenticated_paths
+            .iter()
+            .any(|p| path == p || path.starts_with(&format!("{}?", p)))
     }
 }
 
@@ -176,7 +178,8 @@ pub async fn auth_middleware(
 
             Err(AuthError {
                 status: StatusCode::UNAUTHORIZED,
-                message: "Authentication required: provide Bearer token or client certificate".to_string(),
+                message: "Authentication required: provide Bearer token or client certificate"
+                    .to_string(),
             })
         }
     }
@@ -207,7 +210,9 @@ fn validate_bearer_token(request: &Request, valid_tokens: &[String]) -> Result<(
     };
 
     // Constant-time comparison to prevent timing attacks
-    let is_valid = valid_tokens.iter().any(|valid| constant_time_compare(token, valid));
+    let is_valid = valid_tokens
+        .iter()
+        .any(|valid| constant_time_compare(token, valid));
 
     if is_valid {
         Ok(())
@@ -226,10 +231,7 @@ fn validate_mtls(request: &Request) -> Result<(), AuthError> {
     // For now, we check for a custom header that could be set by a reverse proxy
     // In production, this would be extracted from the TLS connection
 
-    let has_client_cert = request
-        .headers()
-        .get("X-Client-Cert-DN")
-        .is_some();
+    let has_client_cert = request.headers().get("X-Client-Cert-DN").is_some();
 
     // Also check request extensions for rustls client cert
     // This would be populated by axum-server with rustls

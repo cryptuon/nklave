@@ -65,7 +65,11 @@ impl fmt::Display for CheckpointList {
                 Cell::new(&cp.filename),
                 Cell::new(format_size(cp.size)),
                 Cell::new(&cp.modified),
-                Cell::new(cp.sequence.map(|s| s.to_string()).unwrap_or_else(|| "-".to_string())),
+                Cell::new(
+                    cp.sequence
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "-".to_string()),
+                ),
             ]);
         }
 
@@ -155,14 +159,16 @@ pub async fn list(dir: &str, format: OutputFormat) -> Result<()> {
 
         // Look for .json files that might be checkpoints
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
-            let filename = path.file_name()
+            let filename = path
+                .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("unknown")
                 .to_string();
 
             let metadata = entry.metadata()?;
             let size = metadata.len();
-            let modified = metadata.modified()
+            let modified = metadata
+                .modified()
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .and_then(|d| DateTime::<Utc>::from_timestamp(d.as_secs() as i64, 0))
@@ -170,9 +176,7 @@ pub async fn list(dir: &str, format: OutputFormat) -> Result<()> {
                 .unwrap_or_else(|| "Unknown".to_string());
 
             // Try to load and get sequence number
-            let sequence = Checkpoint::load(&path)
-                .ok()
-                .map(|cp| cp.sequence);
+            let sequence = Checkpoint::load(&path).ok().map(|cp| cp.sequence);
 
             // Only include files that look like checkpoints
             if filename.contains("checkpoint") || sequence.is_some() {
@@ -187,13 +191,11 @@ pub async fn list(dir: &str, format: OutputFormat) -> Result<()> {
     }
 
     // Sort by sequence number (descending) or modified time
-    checkpoints.sort_by(|a, b| {
-        match (a.sequence, b.sequence) {
-            (Some(sa), Some(sb)) => sb.cmp(&sa),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => b.modified.cmp(&a.modified),
-        }
+    checkpoints.sort_by(|a, b| match (a.sequence, b.sequence) {
+        (Some(sa), Some(sb)) => sb.cmp(&sa),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => b.modified.cmp(&a.modified),
     });
 
     let list = CheckpointList { checkpoints };

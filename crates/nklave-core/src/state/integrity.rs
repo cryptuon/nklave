@@ -81,14 +81,20 @@ where
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StateIntegrity {
     /// Current state hash (hash of all decisions up to now)
-    #[serde(serialize_with = "serialize_bytes::<_, 32>", deserialize_with = "deserialize_bytes::<_, 32>")]
+    #[serde(
+        serialize_with = "serialize_bytes::<_, 32>",
+        deserialize_with = "deserialize_bytes::<_, 32>"
+    )]
     pub current_hash: [u8; 32],
 
     /// Sequence number of the last recorded decision
     pub sequence_number: u64,
 
     /// Genesis validators root (locked on first signing request)
-    #[serde(serialize_with = "serialize_option_bytes::<_, 32>", deserialize_with = "deserialize_option_bytes::<_, 32>")]
+    #[serde(
+        serialize_with = "serialize_option_bytes::<_, 32>",
+        deserialize_with = "deserialize_option_bytes::<_, 32>"
+    )]
     pub genesis_validators_root: Option<[u8; 32]>,
 }
 
@@ -148,7 +154,8 @@ impl StateIntegrity {
         }
 
         // Compute new hash: H(prev_hash || record_bytes)
-        let record_bytes = bincode::serialize(record).map_err(|e| IntegrityError::SerializationError(e.to_string()))?;
+        let record_bytes = bincode::serialize(record)
+            .map_err(|e| IntegrityError::SerializationError(e.to_string()))?;
 
         let mut hasher = Sha256::new();
         hasher.update(self.current_hash);
@@ -307,7 +314,10 @@ pub struct DecisionRecord {
     pub timestamp: u64,
 
     /// Validator public key
-    #[serde(serialize_with = "serialize_bytes::<_, 48>", deserialize_with = "deserialize_bytes::<_, 48>")]
+    #[serde(
+        serialize_with = "serialize_bytes::<_, 48>",
+        deserialize_with = "deserialize_bytes::<_, 48>"
+    )]
     pub validator_pubkey: [u8; 48],
 
     /// Type of signing request
@@ -317,11 +327,17 @@ pub struct DecisionRecord {
     pub decision: PolicyDecision,
 
     /// Signing root of the request
-    #[serde(serialize_with = "serialize_bytes::<_, 32>", deserialize_with = "deserialize_bytes::<_, 32>")]
+    #[serde(
+        serialize_with = "serialize_bytes::<_, 32>",
+        deserialize_with = "deserialize_bytes::<_, 32>"
+    )]
     pub signing_root: [u8; 32],
 
     /// Hash of state before this decision
-    #[serde(serialize_with = "serialize_bytes::<_, 32>", deserialize_with = "deserialize_bytes::<_, 32>")]
+    #[serde(
+        serialize_with = "serialize_bytes::<_, 32>",
+        deserialize_with = "deserialize_bytes::<_, 32>"
+    )]
     pub prev_state_hash: [u8; 32],
 
     /// Signing context with slot/epoch data for state recovery
@@ -346,10 +362,16 @@ pub enum IntegrityError {
     SequenceGap { expected: u64, actual: u64 },
 
     #[error("Hash mismatch: expected {expected:?}, got {actual:?}")]
-    HashMismatch { expected: [u8; 32], actual: [u8; 32] },
+    HashMismatch {
+        expected: [u8; 32],
+        actual: [u8; 32],
+    },
 
     #[error("Genesis validators root mismatch: expected {expected:?}, got {actual:?}")]
-    GenesisRootMismatch { expected: [u8; 32], actual: [u8; 32] },
+    GenesisRootMismatch {
+        expected: [u8; 32],
+        actual: [u8; 32],
+    },
 
     #[error("Serialization error: {0}")]
     SerializationError(String),

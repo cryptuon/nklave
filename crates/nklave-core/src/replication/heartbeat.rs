@@ -25,9 +25,9 @@ pub struct HeartbeatConfig {
 impl Default for HeartbeatConfig {
     fn default() -> Self {
         Self {
-            interval_ms: 1000,      // 1 second
-            timeout_ms: 30000,      // 30 seconds
-            missed_threshold: 3,    // 3 missed heartbeats
+            interval_ms: 1000,   // 1 second
+            timeout_ms: 30000,   // 30 seconds
+            missed_threshold: 3, // 3 missed heartbeats
         }
     }
 }
@@ -299,7 +299,7 @@ mod tests {
         // Miss heartbeats
         assert!(!monitor.record_missed()); // 1
         assert!(!monitor.record_missed()); // 2
-        assert!(monitor.record_missed());  // 3 - triggers failover
+        assert!(monitor.record_missed()); // 3 - triggers failover
 
         assert!(!monitor.is_primary_alive());
     }

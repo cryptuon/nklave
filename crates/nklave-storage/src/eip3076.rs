@@ -223,8 +223,7 @@ mod tests {
         state.record_block_signing(100, [2u8; 32]);
         state.record_attestation_signing(10, 11, [3u8; 32]);
 
-        let interchange =
-            Eip3076Interchange::from_validators([0u8; 32], &[&state]);
+        let interchange = Eip3076Interchange::from_validators([0u8; 32], &[&state]);
 
         interchange.export(&path).unwrap();
 
@@ -239,8 +238,7 @@ mod tests {
         let mut state = ValidatorState::new([1u8; 48]);
         state.record_block_signing(100, [2u8; 32]);
 
-        let interchange =
-            Eip3076Interchange::from_validators([0u8; 32], &[&state]);
+        let interchange = Eip3076Interchange::from_validators([0u8; 32], &[&state]);
 
         let mut validators = HashMap::new();
         interchange.apply_to_validators(&mut validators).unwrap();

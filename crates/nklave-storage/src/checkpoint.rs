@@ -103,15 +103,24 @@ pub struct Checkpoint {
     pub sequence: u64,
 
     /// State hash at this checkpoint
-    #[serde(serialize_with = "serialize_hash", deserialize_with = "deserialize_hash")]
+    #[serde(
+        serialize_with = "serialize_hash",
+        deserialize_with = "deserialize_hash"
+    )]
     pub state_hash: [u8; 32],
 
     /// Genesis validators root (if set)
-    #[serde(serialize_with = "serialize_option_hash", deserialize_with = "deserialize_option_hash")]
+    #[serde(
+        serialize_with = "serialize_option_hash",
+        deserialize_with = "deserialize_option_hash"
+    )]
     pub genesis_validators_root: Option<[u8; 32]>,
 
     /// All validator states
-    #[serde(serialize_with = "serialize_validators", deserialize_with = "deserialize_validators")]
+    #[serde(
+        serialize_with = "serialize_validators",
+        deserialize_with = "deserialize_validators"
+    )]
     pub validators: HashMap<[u8; 48], ValidatorState>,
 
     /// Unix timestamp when checkpoint was created
@@ -120,10 +129,7 @@ pub struct Checkpoint {
 
 impl Checkpoint {
     /// Create a new checkpoint from current state
-    pub fn new(
-        integrity: &StateIntegrity,
-        validators: HashMap<[u8; 48], ValidatorState>,
-    ) -> Self {
+    pub fn new(integrity: &StateIntegrity, validators: HashMap<[u8; 48], ValidatorState>) -> Self {
         Self {
             sequence: integrity.sequence_number,
             state_hash: integrity.current_hash,
@@ -154,7 +160,11 @@ impl Checkpoint {
     /// 2. Rotates existing checkpoint to backup
     /// 3. Atomically renames temp to target
     /// 4. Syncs the parent directory for durability
-    pub fn save_atomic(&self, path: impl AsRef<Path>, backup_count: u32) -> Result<(), CheckpointError> {
+    pub fn save_atomic(
+        &self,
+        path: impl AsRef<Path>,
+        backup_count: u32,
+    ) -> Result<(), CheckpointError> {
         let path = path.as_ref();
         let parent = path.parent().ok_or_else(|| {
             CheckpointError::Io("Checkpoint path has no parent directory".to_string())
@@ -172,7 +182,8 @@ impl Checkpoint {
             let mut writer = BufWriter::new(file);
             serde_json::to_writer_pretty(&mut writer, self)
                 .map_err(|e| CheckpointError::Serialize(e.to_string()))?;
-            writer.into_inner()
+            writer
+                .into_inner()
                 .map_err(|e| CheckpointError::Io(format!("Failed to flush temp file: {}", e)))?
                 .sync_all()
                 .map_err(|e| CheckpointError::Io(format!("Failed to sync temp file: {}", e)))?;
@@ -184,8 +195,9 @@ impl Checkpoint {
         }
 
         // Atomic rename
-        std::fs::rename(&temp_path, path)
-            .map_err(|e| CheckpointError::Io(format!("Failed to rename temp to checkpoint: {}", e)))?;
+        std::fs::rename(&temp_path, path).map_err(|e| {
+            CheckpointError::Io(format!("Failed to rename temp to checkpoint: {}", e))
+        })?;
 
         // Sync parent directory for durability
         if let Ok(dir) = File::open(parent) {
@@ -207,8 +219,9 @@ impl Checkpoint {
         // Remove oldest backup if it exists
         let oldest = path.with_extension(format!("json.{}", backup_count));
         if oldest.exists() {
-            std::fs::remove_file(&oldest)
-                .map_err(|e| CheckpointError::Io(format!("Failed to remove oldest backup: {}", e)))?;
+            std::fs::remove_file(&oldest).map_err(|e| {
+                CheckpointError::Io(format!("Failed to remove oldest backup: {}", e))
+            })?;
         }
 
         // Shift existing backups
@@ -240,7 +253,10 @@ impl Checkpoint {
     /// Load checkpoint with fallback to backups
     ///
     /// Tries to load from the primary checkpoint, then falls back to backups
-    pub fn load_with_recovery(path: impl AsRef<Path>, backup_count: u32) -> Result<Self, CheckpointError> {
+    pub fn load_with_recovery(
+        path: impl AsRef<Path>,
+        backup_count: u32,
+    ) -> Result<Self, CheckpointError> {
         let path = path.as_ref();
 
         // Try primary checkpoint
@@ -252,15 +268,14 @@ impl Checkpoint {
         for i in 1..=backup_count {
             let backup_path = path.with_extension(format!("json.{}", i));
             if let Ok(checkpoint) = Self::load(&backup_path) {
-                tracing::warn!(
-                    backup = i,
-                    "Recovered checkpoint from backup"
-                );
+                tracing::warn!(backup = i, "Recovered checkpoint from backup");
                 return Ok(checkpoint);
             }
         }
 
-        Err(CheckpointError::Io("No valid checkpoint found (tried primary and all backups)".to_string()))
+        Err(CheckpointError::Io(
+            "No valid checkpoint found (tried primary and all backups)".to_string(),
+        ))
     }
 
     /// Restore state integrity from this checkpoint

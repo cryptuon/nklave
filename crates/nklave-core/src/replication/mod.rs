@@ -32,9 +32,9 @@ pub mod primary;
 pub mod protocol;
 pub mod tls;
 
-pub use failover::{FailoverCoordinator, FailoverConfig, FailoverState, NodeRole};
-pub use heartbeat::{HeartbeatMonitor, HeartbeatConfig};
-pub use passive::{PassiveReceiver, PassiveConfig};
-pub use primary::{StateReplicator, ReplicatorConfig};
-pub use protocol::{ReplicationMessage, Heartbeat, SyncRequest, SyncResponse};
+pub use failover::{FailoverConfig, FailoverCoordinator, FailoverState, NodeRole};
+pub use heartbeat::{HeartbeatConfig, HeartbeatMonitor};
+pub use passive::{PassiveConfig, PassiveReceiver};
+pub use primary::{ReplicatorConfig, StateReplicator};
+pub use protocol::{Heartbeat, ReplicationMessage, SyncRequest, SyncResponse};
 pub use tls::{ReplicationTlsConfig, TlsError};

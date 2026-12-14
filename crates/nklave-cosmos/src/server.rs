@@ -287,7 +287,10 @@ fn process_message(request: Message, service: &CosmosSigningService) -> Message 
             Sum::PingResponse(PingResponse {})
         }
         Some(other) => {
-            warn!("Received unexpected message type: {:?}", std::mem::discriminant(&other));
+            warn!(
+                "Received unexpected message type: {:?}",
+                std::mem::discriminant(&other)
+            );
             // Return an error response
             Sum::PubKeyResponse(PubKeyResponse {
                 pub_key: None,

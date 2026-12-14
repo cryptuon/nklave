@@ -109,7 +109,11 @@ impl KeyProvider for LocalKeyProvider {
         "local"
     }
 
-    async fn sign(&self, pubkey: &[u8; 48], message: &[u8; 32]) -> Result<[u8; 96], KeyProviderError> {
+    async fn sign(
+        &self,
+        pubkey: &[u8; 48],
+        message: &[u8; 32],
+    ) -> Result<[u8; 96], KeyProviderError> {
         let keypairs = self.keypairs.read().unwrap();
         let keypair = keypairs
             .get(pubkey)
@@ -202,7 +206,10 @@ mod tests {
         let signature = provider.sign(&pubkey, &message).await.unwrap();
         assert_eq!(signature.len(), 96);
 
-        let valid = provider.verify(&pubkey, &message, &signature).await.unwrap();
+        let valid = provider
+            .verify(&pubkey, &message, &signature)
+            .await
+            .unwrap();
         assert!(valid);
 
         // Wrong message should fail verification

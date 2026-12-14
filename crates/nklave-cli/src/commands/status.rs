@@ -21,11 +21,23 @@ impl fmt::Display for ServiceStatus {
         writeln!(f, "=====================")?;
         writeln!(f, "API URL:     {}", self.api_url)?;
         writeln!(f, "Status:      {}", self.status)?;
-        writeln!(f, "Health:      {}", if self.upcheck { "OK" } else { "UNHEALTHY" })?;
+        writeln!(
+            f,
+            "Health:      {}",
+            if self.upcheck { "OK" } else { "UNHEALTHY" }
+        )?;
         if let Some(count) = self.validator_count {
             writeln!(f, "Validators:  {}", count)?;
         }
-        writeln!(f, "Metrics:     {}", if self.metrics_available { "Available" } else { "Unavailable" })?;
+        writeln!(
+            f,
+            "Metrics:     {}",
+            if self.metrics_available {
+                "Available"
+            } else {
+                "Unavailable"
+            }
+        )?;
         Ok(())
     }
 }
@@ -57,9 +69,8 @@ pub async fn run(api_url: &str, format: OutputFormat) -> Result<()> {
             })
             .and_then(|r| {
                 tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(async {
-                        r.json::<Vec<String>>().await.ok().map(|v| v.len())
-                    })
+                    tokio::runtime::Handle::current()
+                        .block_on(async { r.json::<Vec<String>>().await.ok().map(|v| v.len()) })
                 })
             })
     } else {
@@ -75,7 +86,11 @@ pub async fn run(api_url: &str, format: OutputFormat) -> Result<()> {
         .unwrap_or(false);
 
     let status = ServiceStatus {
-        status: if upcheck { "Running".to_string() } else { "Unreachable".to_string() },
+        status: if upcheck {
+            "Running".to_string()
+        } else {
+            "Unreachable".to_string()
+        },
         api_url: api_url.to_string(),
         upcheck,
         validator_count,

@@ -16,8 +16,8 @@ mod implementation {
     use crate::keys::bls::{BlsKeypair, BlsPublicKey, BlsSecretKey, BlsSignature};
     use crate::keys::provider::{KeyProvider, KeyProviderError};
     use async_trait::async_trait;
-    use aws_sdk_kms::Client as KmsClient;
     use aws_sdk_kms::primitives::Blob;
+    use aws_sdk_kms::Client as KmsClient;
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::RwLock;
@@ -61,9 +61,8 @@ mod implementation {
         /// Create a new AWS KMS key provider
         pub async fn new(config: AwsKmsConfig) -> Result<Self, KeyProviderError> {
             // Build AWS config
-            let mut aws_config_builder = aws_config::defaults(
-                aws_config::BehaviorVersion::latest()
-            );
+            let mut aws_config_builder =
+                aws_config::defaults(aws_config::BehaviorVersion::latest());
 
             if let Some(endpoint) = &config.endpoint {
                 aws_config_builder = aws_config_builder.endpoint_url(endpoint);
@@ -98,14 +97,19 @@ mod implementation {
 
             let mut loaded = 0;
 
-            let entries = std::fs::read_dir(&self.wrapped_keys_dir)
-                .map_err(|e| KeyProviderError::InitializationFailed(format!(
-                    "Failed to read wrapped keys directory: {}", e
-                )))?;
+            let entries = std::fs::read_dir(&self.wrapped_keys_dir).map_err(|e| {
+                KeyProviderError::InitializationFailed(format!(
+                    "Failed to read wrapped keys directory: {}",
+                    e
+                ))
+            })?;
 
             for entry in entries {
                 let entry = entry.map_err(|e| {
-                    KeyProviderError::InitializationFailed(format!("Failed to read directory entry: {}", e))
+                    KeyProviderError::InitializationFailed(format!(
+                        "Failed to read directory entry: {}",
+                        e
+                    ))
                 })?;
 
                 let path = entry.path();
@@ -138,28 +142,33 @@ mod implementation {
         }
 
         /// Load and unwrap a single key file
-        async fn load_wrapped_key(&self, path: &std::path::Path) -> Result<BlsKeypair, KeyProviderError> {
+        async fn load_wrapped_key(
+            &self,
+            path: &std::path::Path,
+        ) -> Result<BlsKeypair, KeyProviderError> {
             // Read the wrapped key
-            let wrapped_key = std::fs::read(path)
-                .map_err(|e| KeyProviderError::InitializationFailed(format!(
-                    "Failed to read wrapped key file: {}", e
-                )))?;
+            let wrapped_key = std::fs::read(path).map_err(|e| {
+                KeyProviderError::InitializationFailed(format!(
+                    "Failed to read wrapped key file: {}",
+                    e
+                ))
+            })?;
 
             // Unwrap using KMS
-            let response = self.client
+            let response = self
+                .client
                 .decrypt()
                 .key_id(&self.key_id)
                 .ciphertext_blob(Blob::new(wrapped_key))
                 .send()
                 .await
-                .map_err(|e| KeyProviderError::BackendError(format!(
-                    "KMS decrypt failed: {}", e
-                )))?;
+                .map_err(|e| {
+                    KeyProviderError::BackendError(format!("KMS decrypt failed: {}", e))
+                })?;
 
-            let plaintext = response.plaintext()
-                .ok_or_else(|| KeyProviderError::BackendError(
-                    "KMS decrypt returned no plaintext".to_string()
-                ))?;
+            let plaintext = response.plaintext().ok_or_else(|| {
+                KeyProviderError::BackendError("KMS decrypt returned no plaintext".to_string())
+            })?;
 
             // Parse the secret key
             let secret = BlsSecretKey::from_bytes(plaintext.as_ref())
@@ -169,39 +178,46 @@ mod implementation {
         }
 
         /// Wrap and save a key to the wrapped keys directory
-        pub async fn wrap_and_save_key(&self, keypair: &BlsKeypair) -> Result<PathBuf, KeyProviderError> {
+        pub async fn wrap_and_save_key(
+            &self,
+            keypair: &BlsKeypair,
+        ) -> Result<PathBuf, KeyProviderError> {
             let secret_bytes = keypair.secret.to_bytes();
 
             // Wrap using KMS
-            let response = self.client
+            let response = self
+                .client
                 .encrypt()
                 .key_id(&self.key_id)
                 .plaintext(Blob::new(secret_bytes.to_vec()))
                 .send()
                 .await
-                .map_err(|e| KeyProviderError::BackendError(format!(
-                    "KMS encrypt failed: {}", e
-                )))?;
+                .map_err(|e| {
+                    KeyProviderError::BackendError(format!("KMS encrypt failed: {}", e))
+                })?;
 
-            let ciphertext = response.ciphertext_blob()
-                .ok_or_else(|| KeyProviderError::BackendError(
-                    "KMS encrypt returned no ciphertext".to_string()
-                ))?;
+            let ciphertext = response.ciphertext_blob().ok_or_else(|| {
+                KeyProviderError::BackendError("KMS encrypt returned no ciphertext".to_string())
+            })?;
 
             // Save to file
             let pubkey_hex = hex::encode(keypair.public_key_bytes());
             let filename = format!("{}.wrapped", pubkey_hex);
             let path = self.wrapped_keys_dir.join(&filename);
 
-            std::fs::create_dir_all(&self.wrapped_keys_dir)
-                .map_err(|e| KeyProviderError::InitializationFailed(format!(
-                    "Failed to create wrapped keys directory: {}", e
-                )))?;
+            std::fs::create_dir_all(&self.wrapped_keys_dir).map_err(|e| {
+                KeyProviderError::InitializationFailed(format!(
+                    "Failed to create wrapped keys directory: {}",
+                    e
+                ))
+            })?;
 
-            std::fs::write(&path, ciphertext.as_ref())
-                .map_err(|e| KeyProviderError::InitializationFailed(format!(
-                    "Failed to write wrapped key file: {}", e
-                )))?;
+            std::fs::write(&path, ciphertext.as_ref()).map_err(|e| {
+                KeyProviderError::InitializationFailed(format!(
+                    "Failed to write wrapped key file: {}",
+                    e
+                ))
+            })?;
 
             // Add to in-memory store
             let pubkey = keypair.public_key_bytes();
@@ -224,7 +240,11 @@ mod implementation {
             "aws-kms"
         }
 
-        async fn sign(&self, pubkey: &[u8; 48], message: &[u8; 32]) -> Result<[u8; 96], KeyProviderError> {
+        async fn sign(
+            &self,
+            pubkey: &[u8; 48],
+            message: &[u8; 32],
+        ) -> Result<[u8; 96], KeyProviderError> {
             let keypairs = self.keypairs.read().unwrap();
             let keypair = keypairs
                 .get(pubkey)
@@ -290,13 +310,13 @@ pub mod stub {
     impl AwsKmsKeyProvider {
         pub async fn new(_config: AwsKmsConfig) -> Result<Self, KeyProviderError> {
             Err(KeyProviderError::InitializationFailed(
-                "AWS KMS support not enabled. Compile with --features aws-kms".to_string()
+                "AWS KMS support not enabled. Compile with --features aws-kms".to_string(),
             ))
         }
 
         pub async fn load_keys(&self) -> Result<usize, KeyProviderError> {
             Err(KeyProviderError::InitializationFailed(
-                "AWS KMS support not enabled".to_string()
+                "AWS KMS support not enabled".to_string(),
             ))
         }
     }
@@ -307,15 +327,19 @@ pub mod stub {
             "aws-kms-stub"
         }
 
-        async fn sign(&self, _pubkey: &[u8; 48], _message: &[u8; 32]) -> Result<[u8; 96], KeyProviderError> {
+        async fn sign(
+            &self,
+            _pubkey: &[u8; 48],
+            _message: &[u8; 32],
+        ) -> Result<[u8; 96], KeyProviderError> {
             Err(KeyProviderError::InitializationFailed(
-                "AWS KMS support not enabled".to_string()
+                "AWS KMS support not enabled".to_string(),
             ))
         }
 
         async fn list_keys(&self) -> Result<Vec<[u8; 48]>, KeyProviderError> {
             Err(KeyProviderError::InitializationFailed(
-                "AWS KMS support not enabled".to_string()
+                "AWS KMS support not enabled".to_string(),
             ))
         }
 

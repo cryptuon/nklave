@@ -7,15 +7,11 @@ fn bench_bls_sign(c: &mut Criterion) {
     let keypair = BlsKeypair::generate();
     let message = [1u8; 32];
 
-    c.bench_function("bls_sign", |b| {
-        b.iter(|| keypair.sign(black_box(&message)))
-    });
+    c.bench_function("bls_sign", |b| b.iter(|| keypair.sign(black_box(&message))));
 }
 
 fn bench_bls_keygen(c: &mut Criterion) {
-    c.bench_function("bls_keygen", |b| {
-        b.iter(|| BlsKeypair::generate())
-    });
+    c.bench_function("bls_keygen", |b| b.iter(|| BlsKeypair::generate()));
 }
 
 fn bench_block_proposal_signing(c: &mut Criterion) {
@@ -29,7 +25,11 @@ fn bench_block_proposal_signing(c: &mut Criterion) {
         b.iter(|| {
             slot += 1;
             let signing_root = [slot as u8; 32];
-            service.sign_block_proposal(black_box(&pubkey), black_box(slot), black_box(signing_root))
+            service.sign_block_proposal(
+                black_box(&pubkey),
+                black_box(slot),
+                black_box(signing_root),
+            )
         })
     });
 }

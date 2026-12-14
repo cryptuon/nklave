@@ -91,6 +91,9 @@ mod tests {
             cache_control_for_path("assets/index-abc123.js"),
             "public, max-age=31536000, immutable"
         );
-        assert_eq!(cache_control_for_path("favicon.ico"), "public, max-age=3600");
+        assert_eq!(
+            cache_control_for_path("favicon.ico"),
+            "public, max-age=3600"
+        );
     }
 }

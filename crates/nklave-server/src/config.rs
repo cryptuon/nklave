@@ -403,7 +403,12 @@ impl AuthConfig {
     /// Get tokens, including from environment variable
     pub fn get_tokens(&self) -> Vec<String> {
         let env_tokens: Vec<String> = std::env::var("NKLAVE_API_TOKENS")
-            .map(|s| s.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect())
+            .map(|s| {
+                s.split(',')
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
             .unwrap_or_default();
 
         match self {

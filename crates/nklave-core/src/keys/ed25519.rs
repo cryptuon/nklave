@@ -2,9 +2,7 @@
 //!
 //! Uses the ed25519-dalek library for cryptographic operations
 
-use ed25519_dalek::{
-    Signature as DalekSignature, Signer, SigningKey, Verifier, VerifyingKey,
-};
+use ed25519_dalek::{Signature as DalekSignature, Signer, SigningKey, Verifier, VerifyingKey};
 use thiserror::Error;
 
 /// Ed25519 secret key wrapper

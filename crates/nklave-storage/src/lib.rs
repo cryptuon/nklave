@@ -16,8 +16,10 @@ pub mod scheduler;
 pub mod secure_log;
 
 pub use checkpoint::{Checkpoint, CheckpointError};
-pub use eip3076::{Eip3076Interchange, Eip3076Error};
+pub use eip3076::{Eip3076Error, Eip3076Interchange};
 pub use log::{DecisionLog, LogError};
 pub use rotation::{LogRotator, RotationConfig, RotationError};
-pub use scheduler::{CheckpointProvider, CheckpointScheduler, CheckpointSchedulerHandle, SchedulerConfig};
+pub use scheduler::{
+    CheckpointProvider, CheckpointScheduler, CheckpointSchedulerHandle, SchedulerConfig,
+};
 pub use secure_log::{SecureDecisionLog, SecureLogConfig, SecureLogError};

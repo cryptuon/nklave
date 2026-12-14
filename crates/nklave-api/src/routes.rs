@@ -6,7 +6,10 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use nklave_core::{load_keystores_from_dir, SharedSigningService, SigningResult, SigningService, SigningServiceError, SigningType};
+use nklave_core::{
+    load_keystores_from_dir, SharedSigningService, SigningResult, SigningService,
+    SigningServiceError, SigningType,
+};
 use nklave_storage::{Checkpoint, DecisionLog};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -179,7 +182,10 @@ impl AppState {
         }
 
         // Check if we need to save a checkpoint
-        let count = self.decisions_since_checkpoint.fetch_add(1, Ordering::Relaxed) + 1;
+        let count = self
+            .decisions_since_checkpoint
+            .fetch_add(1, Ordering::Relaxed)
+            + 1;
         if count >= self.checkpoint_interval {
             self.save_checkpoint();
         }
@@ -220,13 +226,16 @@ impl AppState {
     fn reload_keys(&self) -> Result<ReloadResult, String> {
         let _lock = self.reload_lock.write().map_err(|e| e.to_string())?;
 
-        let keys_dir = self.keys_dir.as_ref()
+        let keys_dir = self
+            .keys_dir
+            .as_ref()
             .ok_or_else(|| "Keys directory not configured".to_string())?;
-        let password = self.keystore_password.as_ref()
+        let password = self
+            .keystore_password
+            .as_ref()
             .ok_or_else(|| "Keystore password not configured".to_string())?;
 
-        let keypairs = load_keystores_from_dir(keys_dir, password)
-            .map_err(|e| e.to_string())?;
+        let keypairs = load_keystores_from_dir(keys_dir, password).map_err(|e| e.to_string())?;
 
         let loaded_count = keypairs.len();
         let new_count = self.signing_service.add_keys(keypairs);
@@ -271,7 +280,9 @@ pub fn create_router_with_config(state: Arc<AppState>, config: ApiConfig) -> Rou
         .route("/status", get(status))
         .route("/admin/state", get(admin_state))
         .route("/admin/checkpoint", post(admin_checkpoint))
-        .layer(TimeoutLayer::new(Duration::from_secs(config.request_timeout_secs)))
+        .layer(TimeoutLayer::new(Duration::from_secs(
+            config.request_timeout_secs,
+        )))
         .layer(ConcurrencyLimitLayer::new(config.max_concurrent_requests))
         .with_state(state)
 }
@@ -328,22 +339,30 @@ pub fn create_router_with_auth(state: Arc<AppState>, config: FullApiConfig) -> R
 
     // Apply authorization middleware
     let authz_state = AuthzState::new(config.authz);
-    let router_with_authz = base_router
-        .layer(middleware::from_fn_with_state(authz_state.clone(), authz_middleware));
+    let router_with_authz = base_router.layer(middleware::from_fn_with_state(
+        authz_state.clone(),
+        authz_middleware,
+    ));
 
     // Apply authentication middleware if configured
     let router_with_auth = if let Some(auth_config) = config.auth {
         let auth_state = AuthState::new(auth_config);
-        router_with_authz
-            .layer(middleware::from_fn_with_state(auth_state.clone(), auth_middleware))
+        router_with_authz.layer(middleware::from_fn_with_state(
+            auth_state.clone(),
+            auth_middleware,
+        ))
     } else {
         router_with_authz
     };
 
     // Apply common layers
     router_with_auth
-        .layer(TimeoutLayer::new(Duration::from_secs(config.api.request_timeout_secs)))
-        .layer(ConcurrencyLimitLayer::new(config.api.max_concurrent_requests))
+        .layer(TimeoutLayer::new(Duration::from_secs(
+            config.api.request_timeout_secs,
+        )))
+        .layer(ConcurrencyLimitLayer::new(
+            config.api.max_concurrent_requests,
+        ))
 }
 
 /// Simple health check endpoint (Web3Signer compatible)
@@ -436,13 +455,17 @@ async fn health(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
         decision_log,
     };
 
-    let status = match (&checks.state_integrity, &checks.keys_loaded, &checks.decision_log) {
-        (CheckResult::Fail { .. }, _, _) | (_, CheckResult::Fail { .. }, _) | (_, _, CheckResult::Fail { .. }) => {
-            HealthStatus::Unhealthy
-        }
-        (CheckResult::Warn { .. }, _, _) | (_, CheckResult::Warn { .. }, _) | (_, _, CheckResult::Warn { .. }) => {
-            HealthStatus::Degraded
-        }
+    let status = match (
+        &checks.state_integrity,
+        &checks.keys_loaded,
+        &checks.decision_log,
+    ) {
+        (CheckResult::Fail { .. }, _, _)
+        | (_, CheckResult::Fail { .. }, _)
+        | (_, _, CheckResult::Fail { .. }) => HealthStatus::Unhealthy,
+        (CheckResult::Warn { .. }, _, _)
+        | (_, CheckResult::Warn { .. }, _)
+        | (_, _, CheckResult::Warn { .. }) => HealthStatus::Degraded,
         _ => HealthStatus::Healthy,
     };
 
@@ -568,9 +591,13 @@ pub struct AdminCheckpointResponse {
 /// Create a manual checkpoint
 ///
 /// POST /admin/checkpoint
-async fn admin_checkpoint(State(state): State<Arc<AppState>>) -> Result<Json<AdminCheckpointResponse>, ApiError> {
+async fn admin_checkpoint(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<AdminCheckpointResponse>, ApiError> {
     // Check if checkpointing is configured
-    let checkpoint_path = state.checkpoint_path.as_ref()
+    let checkpoint_path = state
+        .checkpoint_path
+        .as_ref()
         .ok_or_else(|| ApiError::Internal("Checkpoint path not configured".to_string()))?;
 
     let integrity = state.signing_service.integrity();
@@ -594,7 +621,10 @@ async fn admin_checkpoint(State(state): State<Arc<AppState>>) -> Result<Json<Adm
         }
         Err(e) => {
             tracing::error!(error = %e, "Failed to create manual checkpoint");
-            Err(ApiError::Internal(format!("Failed to create checkpoint: {}", e)))
+            Err(ApiError::Internal(format!(
+                "Failed to create checkpoint: {}",
+                e
+            )))
         }
     }
 }
@@ -647,103 +677,94 @@ async fn sign(
     let signing_root = parse_hash(request.signing_root())?;
 
     // Perform the signing based on request type
-    let signing_result: SigningResult = match &request {
-        SigningRequest::Attestation { attestation, .. } => {
-            let source_epoch: u64 = attestation
-                .source
-                .epoch
-                .parse()
-                .map_err(|_| ApiError::InvalidRequest("Invalid source epoch".to_string()))?;
-            let target_epoch: u64 = attestation
-                .target
-                .epoch
-                .parse()
-                .map_err(|_| ApiError::InvalidRequest("Invalid target epoch".to_string()))?;
+    let signing_result: SigningResult =
+        match &request {
+            SigningRequest::Attestation { attestation, .. } => {
+                let source_epoch: u64 =
+                    attestation.source.epoch.parse().map_err(|_| {
+                        ApiError::InvalidRequest("Invalid source epoch".to_string())
+                    })?;
+                let target_epoch: u64 =
+                    attestation.target.epoch.parse().map_err(|_| {
+                        ApiError::InvalidRequest("Invalid target epoch".to_string())
+                    })?;
 
-            // Validate epoch ordering: source must be less than target
-            if source_epoch >= target_epoch {
-                return Err(ApiError::InvalidRequest(format!(
+                // Validate epoch ordering: source must be less than target
+                if source_epoch >= target_epoch {
+                    return Err(ApiError::InvalidRequest(format!(
                     "Invalid attestation: source_epoch ({}) must be less than target_epoch ({})",
                     source_epoch, target_epoch
                 )));
+                }
+
+                state
+                    .signing_service
+                    .sign_attestation(&pubkey, source_epoch, target_epoch, signing_root)
+                    .map_err(ApiError::from)?
             }
 
-            state
-                .signing_service
-                .sign_attestation(&pubkey, source_epoch, target_epoch, signing_root)
-                .map_err(ApiError::from)?
-        }
+            SigningRequest::BlockV2 { beacon_block, .. } => {
+                let slot: u64 = beacon_block
+                    .block_header
+                    .slot
+                    .parse()
+                    .map_err(|_| ApiError::InvalidRequest("Invalid slot".to_string()))?;
 
-        SigningRequest::BlockV2 { beacon_block, .. } => {
-            let slot: u64 = beacon_block
-                .block_header
-                .slot
-                .parse()
-                .map_err(|_| ApiError::InvalidRequest("Invalid slot".to_string()))?;
+                state
+                    .signing_service
+                    .sign_block_proposal(&pubkey, slot, signing_root)
+                    .map_err(ApiError::from)?
+            }
 
-            state
-                .signing_service
-                .sign_block_proposal(&pubkey, slot, signing_root)
-                .map_err(ApiError::from)?
-        }
-
-        // For other types, use generic signing (no slashing protection needed)
-        SigningRequest::RandaoReveal { .. } => {
-            state
+            // For other types, use generic signing (no slashing protection needed)
+            SigningRequest::RandaoReveal { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::RandaoReveal, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .map_err(ApiError::from)?,
 
-        SigningRequest::AggregationSlot { .. } => {
-            state
+            SigningRequest::AggregationSlot { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::AggregationSlot, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .map_err(ApiError::from)?,
 
-        SigningRequest::AggregateAndProof { .. } => {
-            state
+            SigningRequest::AggregateAndProof { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::AggregateAndProof, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .map_err(ApiError::from)?,
 
-        SigningRequest::VoluntaryExit { .. } => {
-            state
+            SigningRequest::VoluntaryExit { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::VoluntaryExit, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .map_err(ApiError::from)?,
 
-        SigningRequest::SyncCommitteeMessage { .. } => {
-            state
+            SigningRequest::SyncCommitteeMessage { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::SyncCommitteeMessage, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .map_err(ApiError::from)?,
 
-        SigningRequest::SyncCommitteeSelectionProof { .. } => {
-            state
+            SigningRequest::SyncCommitteeSelectionProof { .. } => state
                 .signing_service
-                .sign_generic(&pubkey, SigningType::SyncCommitteeSelectionProof, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .sign_generic(
+                    &pubkey,
+                    SigningType::SyncCommitteeSelectionProof,
+                    signing_root,
+                )
+                .map_err(ApiError::from)?,
 
-        SigningRequest::SyncCommitteeContributionAndProof { .. } => {
-            state
+            SigningRequest::SyncCommitteeContributionAndProof { .. } => state
                 .signing_service
-                .sign_generic(&pubkey, SigningType::SyncCommitteeContributionAndProof, signing_root)
-                .map_err(ApiError::from)?
-        }
+                .sign_generic(
+                    &pubkey,
+                    SigningType::SyncCommitteeContributionAndProof,
+                    signing_root,
+                )
+                .map_err(ApiError::from)?,
 
-        SigningRequest::ValidatorRegistration { .. } => {
-            state
+            SigningRequest::ValidatorRegistration { .. } => state
                 .signing_service
                 .sign_generic(&pubkey, SigningType::ValidatorRegistration, signing_root)
-                .map_err(ApiError::from)?
-        }
-    };
+                .map_err(ApiError::from)?,
+        };
 
     // Log the decision
     state.log_decision(&signing_result);
@@ -755,7 +776,9 @@ async fn sign(
         "Signed successfully"
     );
 
-    Ok(Json(SignatureResponse { signature: signing_result.signature_hex() }))
+    Ok(Json(SignatureResponse {
+        signature: signing_result.signature_hex(),
+    }))
 }
 
 /// Reload keys from disk
@@ -800,8 +823,12 @@ pub struct DecisionQueryParams {
     pub decision: Option<String>,
 }
 
-fn default_page() -> u64 { 1 }
-fn default_page_size() -> u64 { 50 }
+fn default_page() -> u64 {
+    1
+}
+fn default_page_size() -> u64 {
+    50
+}
 
 /// Summary of a signing decision
 #[derive(Debug, Clone, serde::Serialize)]
@@ -932,7 +959,9 @@ pub fn create_router_with_ui(state: Arc<AppState>, config: ApiConfig) -> Router 
         .route("/admin/checkpoint", post(admin_checkpoint))
         // UI fallback - serves static assets or index.html for SPA routing
         .fallback(ui::serve_ui)
-        .layer(TimeoutLayer::new(Duration::from_secs(config.request_timeout_secs)))
+        .layer(TimeoutLayer::new(Duration::from_secs(
+            config.request_timeout_secs,
+        )))
         .layer(ConcurrencyLimitLayer::new(config.max_concurrent_requests))
         .with_state(state)
 }
@@ -962,22 +991,30 @@ pub fn create_router_with_ui_and_auth(state: Arc<AppState>, config: FullApiConfi
 
     // Apply authorization middleware
     let authz_state = AuthzState::new(config.authz);
-    let router_with_authz = base_router
-        .layer(middleware::from_fn_with_state(authz_state.clone(), authz_middleware));
+    let router_with_authz = base_router.layer(middleware::from_fn_with_state(
+        authz_state.clone(),
+        authz_middleware,
+    ));
 
     // Apply authentication middleware if configured
     let router_with_auth = if let Some(auth_config) = config.auth {
         let auth_state = AuthState::new(auth_config);
-        router_with_authz
-            .layer(middleware::from_fn_with_state(auth_state.clone(), auth_middleware))
+        router_with_authz.layer(middleware::from_fn_with_state(
+            auth_state.clone(),
+            auth_middleware,
+        ))
     } else {
         router_with_authz
     };
 
     // Apply common layers
     router_with_auth
-        .layer(TimeoutLayer::new(Duration::from_secs(config.api.request_timeout_secs)))
-        .layer(ConcurrencyLimitLayer::new(config.api.max_concurrent_requests))
+        .layer(TimeoutLayer::new(Duration::from_secs(
+            config.api.request_timeout_secs,
+        )))
+        .layer(ConcurrencyLimitLayer::new(
+            config.api.max_concurrent_requests,
+        ))
 }
 
 /// Parse a public key from hex string
@@ -1001,8 +1038,8 @@ fn parse_pubkey(s: &str) -> Result<[u8; 48], ApiError> {
 /// Parse a 32-byte hash from hex string
 fn parse_hash(s: &str) -> Result<[u8; 32], ApiError> {
     let s = s.strip_prefix("0x").unwrap_or(s);
-    let bytes = hex::decode(s)
-        .map_err(|e| ApiError::InvalidRequest(format!("Invalid hash hex: {}", e)))?;
+    let bytes =
+        hex::decode(s).map_err(|e| ApiError::InvalidRequest(format!("Invalid hash hex: {}", e)))?;
 
     if bytes.len() != 32 {
         return Err(ApiError::InvalidRequest(format!(
@@ -1038,7 +1075,12 @@ mod tests {
         let app = create_router(state);
 
         let response = app
-            .oneshot(Request::builder().uri("/upcheck").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/upcheck")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
 

@@ -32,10 +32,7 @@ impl fmt::Display for ValidatorList {
         table.set_header(vec!["#", "Public Key"]);
 
         for (i, v) in self.validators.iter().enumerate() {
-            table.add_row(vec![
-                Cell::new(i + 1),
-                Cell::new(&v.pubkey),
-            ]);
+            table.add_row(vec![Cell::new(i + 1), Cell::new(&v.pubkey)]);
         }
 
         write!(f, "{}", table)
@@ -196,35 +193,42 @@ pub async fn watermarks(api_url: &str, pubkey: Option<&str>, format: OutputForma
             if let Some(filter_pk) = pubkey {
                 let filter_pk = filter_pk.strip_prefix("0x").unwrap_or(filter_pk);
                 let pk_clean = pk.strip_prefix("0x").unwrap_or(pk);
-                if !pk_clean.to_lowercase().starts_with(&filter_pk.to_lowercase()) {
+                if !pk_clean
+                    .to_lowercase()
+                    .starts_with(&filter_pk.to_lowercase())
+                {
                     continue;
                 }
             }
 
-            let chain_type = vs.get("chain_state")
+            let chain_type = vs
+                .get("chain_state")
                 .and_then(|cs| cs.get("chain_type"))
                 .and_then(|ct| ct.as_str())
                 .unwrap_or("Ethereum")
                 .to_string();
 
-            let last_signed_block_slot = vs.get("last_signed_block_slot")
-                .and_then(|v| v.as_u64());
+            let last_signed_block_slot = vs.get("last_signed_block_slot").and_then(|v| v.as_u64());
 
-            let highest_source_epoch = vs.get("highest_source_epoch")
+            let highest_source_epoch = vs
+                .get("highest_source_epoch")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0);
 
-            let highest_target_epoch = vs.get("highest_target_epoch")
+            let highest_target_epoch = vs
+                .get("highest_target_epoch")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0);
 
-            let attestation_count = vs.get("attestation_history")
+            let attestation_count = vs
+                .get("attestation_history")
                 .and_then(|ah| ah.get("signed_attestations"))
                 .and_then(|sa| sa.as_object())
                 .map(|o| o.len())
                 .unwrap_or(0);
 
-            let block_count = vs.get("block_signing_roots")
+            let block_count = vs
+                .get("block_signing_roots")
                 .and_then(|bsr| bsr.as_object())
                 .map(|o| o.len())
                 .unwrap_or(0);

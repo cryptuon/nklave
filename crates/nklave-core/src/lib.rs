@@ -34,8 +34,10 @@ pub use replication::failover::{
 };
 pub use replication::heartbeat::{HeartbeatCheckHandle, HeartbeatConfig, HeartbeatMonitor};
 pub use replication::passive::{PassiveConfig, PassiveError, PassiveHandle, PassiveReceiver};
-pub use replication::primary::{ReplicationError, ReplicatorConfig, ReplicatorHandle, StateReplicator};
+pub use replication::primary::{
+    ReplicationError, ReplicatorConfig, ReplicatorHandle, StateReplicator,
+};
 pub use replication::protocol::{
-    AckMessage, ErrorCode, ErrorMessage, FencingToken, Heartbeat, HelloMessage,
-    ReplicationMessage, SyncRequest, SyncResponse, PROTOCOL_VERSION,
+    AckMessage, ErrorCode, ErrorMessage, FencingToken, Heartbeat, HelloMessage, ReplicationMessage,
+    SyncRequest, SyncResponse, PROTOCOL_VERSION,
 };

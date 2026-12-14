@@ -96,11 +96,10 @@ pub struct CipherParams {
 impl Keystore {
     /// Load a keystore from a JSON file
     pub fn load(path: impl AsRef<Path>) -> Result<Self, KeystoreError> {
-        let contents = fs::read_to_string(path.as_ref())
-            .map_err(|e| KeystoreError::Io(e.to_string()))?;
+        let contents =
+            fs::read_to_string(path.as_ref()).map_err(|e| KeystoreError::Io(e.to_string()))?;
 
-        serde_json::from_str(&contents)
-            .map_err(|e| KeystoreError::Parse(e.to_string()))
+        serde_json::from_str(&contents).map_err(|e| KeystoreError::Parse(e.to_string()))
     }
 
     /// Decrypt the keystore and return the secret key
@@ -141,8 +140,10 @@ impl Keystore {
 
                 // Convert n to log2(n) for scrypt params
                 let log_n = (params.n as f64).log2() as u8;
-                let scrypt_params = ScryptParams::new(log_n, params.r, params.p, params.dklen as usize)
-                    .map_err(|e| KeystoreError::InvalidKdf(format!("Invalid scrypt params: {:?}", e)))?;
+                let scrypt_params =
+                    ScryptParams::new(log_n, params.r, params.p, params.dklen as usize).map_err(
+                        |e| KeystoreError::InvalidKdf(format!("Invalid scrypt params: {:?}", e)),
+                    )?;
 
                 let mut dk = [0u8; 32];
                 scrypt(password.as_bytes(), &salt, &scrypt_params, &mut dk)
@@ -205,7 +206,8 @@ impl Keystore {
 
         // Use first 16 bytes of decryption key for AES-128
         let aes_key: [u8; 16] = decryption_key[0..16].try_into().unwrap();
-        let iv_array: [u8; 16] = iv.try_into()
+        let iv_array: [u8; 16] = iv
+            .try_into()
             .map_err(|_| KeystoreError::Parse("Invalid IV length".into()))?;
 
         let mut cipher = Aes128Ctr::new(&aes_key.into(), &iv_array.into());
@@ -265,25 +267,23 @@ pub fn load_keystores_from_dir(
 
         if path.extension().and_then(|s| s.to_str()) == Some("json") {
             match Keystore::load(&path) {
-                Ok(keystore) => {
-                    match keystore.decrypt_keypair(password) {
-                        Ok(keypair) => {
-                            tracing::info!(
-                                pubkey = %keystore.pubkey,
-                                path = %path.display(),
-                                "Loaded validator key"
-                            );
-                            keypairs.push(keypair);
-                        }
-                        Err(e) => {
-                            tracing::warn!(
-                                path = %path.display(),
-                                error = %e,
-                                "Failed to decrypt keystore"
-                            );
-                        }
+                Ok(keystore) => match keystore.decrypt_keypair(password) {
+                    Ok(keypair) => {
+                        tracing::info!(
+                            pubkey = %keystore.pubkey,
+                            path = %path.display(),
+                            "Loaded validator key"
+                        );
+                        keypairs.push(keypair);
                     }
-                }
+                    Err(e) => {
+                        tracing::warn!(
+                            path = %path.display(),
+                            error = %e,
+                            "Failed to decrypt keystore"
+                        );
+                    }
+                },
                 Err(e) => {
                     tracing::debug!(
                         path = %path.display(),

@@ -35,7 +35,11 @@ pub struct SecureLogConfig {
 
 impl SecureLogConfig {
     /// Create a new config with encryption enabled
-    pub fn with_encryption(path: impl AsRef<Path>, encryption_key: [u8; 32], hmac_key: [u8; 32]) -> Self {
+    pub fn with_encryption(
+        path: impl AsRef<Path>,
+        encryption_key: [u8; 32],
+        hmac_key: [u8; 32],
+    ) -> Self {
         Self {
             path: path.as_ref().to_path_buf(),
             encryption_key: Some(encryption_key),
@@ -166,12 +170,7 @@ impl SecureDecisionLog {
         let new_hmac: [u8; 32] = mac.finalize().into_bytes().into();
 
         // Write: sequence|hmac|data
-        let line = format!(
-            "{}|{}|{}",
-            record.sequence,
-            hex::encode(new_hmac),
-            data
-        );
+        let line = format!("{}|{}|{}", record.sequence, hex::encode(new_hmac), data);
         writeln!(self.writer, "{}", line).map_err(|e| SecureLogError::Io(e.to_string()))?;
 
         // Flush to ensure durability
@@ -186,9 +185,13 @@ impl SecureDecisionLog {
     }
 
     /// Encrypt data using AES-256-CTR
-    fn encrypt_data(key: &[u8; 32], nonce_base: u64, plaintext: &[u8]) -> Result<String, SecureLogError> {
-        use aes::Aes256;
+    fn encrypt_data(
+        key: &[u8; 32],
+        nonce_base: u64,
+        plaintext: &[u8],
+    ) -> Result<String, SecureLogError> {
         use aes::cipher::{KeyIvInit, StreamCipher};
+        use aes::Aes256;
         use ctr::Ctr64BE;
 
         // Create nonce from sequence number (padded to 16 bytes)
@@ -204,9 +207,13 @@ impl SecureDecisionLog {
     }
 
     /// Decrypt data using AES-256-CTR
-    fn decrypt_data(key: &[u8; 32], nonce_base: u64, ciphertext_hex: &str) -> Result<String, SecureLogError> {
-        use aes::Aes256;
+    fn decrypt_data(
+        key: &[u8; 32],
+        nonce_base: u64,
+        ciphertext_hex: &str,
+    ) -> Result<String, SecureLogError> {
         use aes::cipher::{KeyIvInit, StreamCipher};
+        use aes::Aes256;
         use ctr::Ctr64BE;
 
         let ciphertext = hex::decode(ciphertext_hex)
@@ -498,7 +505,10 @@ mod tests {
         let log = SecureDecisionLog::open(config).unwrap();
         let result = log.replay_and_verify();
 
-        assert!(matches!(result, Err(SecureLogError::IntegrityViolation { .. })));
+        assert!(matches!(
+            result,
+            Err(SecureLogError::IntegrityViolation { .. })
+        ));
     }
 
     #[test]
@@ -519,7 +529,10 @@ mod tests {
         let log = SecureDecisionLog::open(config).unwrap();
         let result = log.replay_and_verify();
 
-        assert!(matches!(result, Err(SecureLogError::IntegrityViolation { .. })));
+        assert!(matches!(
+            result,
+            Err(SecureLogError::IntegrityViolation { .. })
+        ));
     }
 
     #[test]

@@ -13,7 +13,12 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 #[command(version, about, long_about = None)]
 struct Cli {
     /// Nklave API endpoint URL
-    #[arg(short, long, env = "NKLAVE_API_URL", default_value = "http://127.0.0.1:9000")]
+    #[arg(
+        short,
+        long,
+        env = "NKLAVE_API_URL",
+        default_value = "http://127.0.0.1:9000"
+    )]
     api_url: String,
 
     /// Output format (text, json)
@@ -91,8 +96,7 @@ async fn main() -> anyhow::Result<()> {
     // Initialize logging
     tracing_subscriber::registry()
         .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "warn".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
         )
         .with(tracing_subscriber::fmt::layer().with_target(false))
         .init();
@@ -108,9 +112,7 @@ async fn main() -> anyhow::Result<()> {
             CheckpointCommands::Info { path } => {
                 commands::checkpoint::info(&path, cli.format).await
             }
-            CheckpointCommands::List { dir } => {
-                commands::checkpoint::list(&dir, cli.format).await
-            }
+            CheckpointCommands::List { dir } => commands::checkpoint::list(&dir, cli.format).await,
         },
         Commands::Validators(cmd) => match cmd {
             ValidatorCommands::List => commands::validators::list(&cli.api_url, cli.format).await,

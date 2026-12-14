@@ -158,11 +158,15 @@ impl StateReplicator {
     }
 
     /// Start the replicator (runs until shutdown)
-    pub async fn run(mut self, mut shutdown_rx: watch::Receiver<bool>) -> Result<(), ReplicationError> {
+    pub async fn run(
+        mut self,
+        mut shutdown_rx: watch::Receiver<bool>,
+    ) -> Result<(), ReplicationError> {
         let listener = TcpListener::bind(&self.config.listen_addr).await?;
 
         // Build TLS acceptor if configured
-        let tls_acceptor: Option<TlsAcceptor> = if let Some(ref tls_config) = self.config.tls_config {
+        let tls_acceptor: Option<TlsAcceptor> = if let Some(ref tls_config) = self.config.tls_config
+        {
             match tls_config.build_acceptor() {
                 Ok(acceptor) => {
                     info!(addr = %self.config.listen_addr, "State replicator listening with mTLS");
@@ -170,7 +174,10 @@ impl StateReplicator {
                 }
                 Err(e) => {
                     error!(error = %e, "Failed to build TLS acceptor");
-                    return Err(ReplicationError::Protocol(format!("TLS setup failed: {}", e)));
+                    return Err(ReplicationError::Protocol(format!(
+                        "TLS setup failed: {}",
+                        e
+                    )));
                 }
             }
         } else {
@@ -384,7 +391,13 @@ where
 
     // Handle sync if passive is behind
     if passive_hello.sequence < sequence {
-        handle_sync_generic(&mut stream, &record_buffer, passive_hello.sequence, sequence).await?;
+        handle_sync_generic(
+            &mut stream,
+            &record_buffer,
+            passive_hello.sequence,
+            sequence,
+        )
+        .await?;
     }
 
     // Forward messages from broadcast channel
@@ -543,8 +556,8 @@ where
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
 
-    let msg = serde_json::from_slice(&buf)
-        .map_err(|e| ReplicationError::Serialization(e.to_string()))?;
+    let msg =
+        serde_json::from_slice(&buf).map_err(|e| ReplicationError::Serialization(e.to_string()))?;
 
     Ok(Some(msg))
 }

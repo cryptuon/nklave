@@ -524,11 +524,8 @@ async fn test_crash_recovery_with_checkpoint() {
         assert_eq!(checkpoint.sequence, 1);
 
         let integrity = checkpoint.restore_integrity();
-        let service = SigningService::with_state(
-            vec![keypair.clone()],
-            checkpoint.validators,
-            integrity,
-        );
+        let service =
+            SigningService::with_state(vec![keypair.clone()], checkpoint.validators, integrity);
 
         let decision_log = DecisionLog::open(&log_path).unwrap();
         let state = Arc::new(AppState::with_full_config(

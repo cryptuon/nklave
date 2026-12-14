@@ -57,7 +57,11 @@ pub trait KeyProvider: Send + Sync + fmt::Debug {
     ///
     /// # Returns
     /// The 96-byte BLS signature, or an error
-    async fn sign(&self, pubkey: &[u8; 48], message: &[u8; 32]) -> Result<[u8; 96], KeyProviderError>;
+    async fn sign(
+        &self,
+        pubkey: &[u8; 48],
+        message: &[u8; 32],
+    ) -> Result<[u8; 96], KeyProviderError>;
 
     /// List all public keys available in this provider
     async fn list_keys(&self) -> Result<Vec<[u8; 48]>, KeyProviderError>;

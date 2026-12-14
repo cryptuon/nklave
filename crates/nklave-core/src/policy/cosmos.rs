@@ -34,7 +34,13 @@ impl CosmosPolicy {
         round: i32,
         block_hash: Option<[u8; 32]>,
     ) -> PolicyDecision {
-        self.check_vote(state, height, round, CosmosSignedMsgType::Prevote, block_hash)
+        self.check_vote(
+            state,
+            height,
+            round,
+            CosmosSignedMsgType::Prevote,
+            block_hash,
+        )
     }
 
     /// Check if a precommit is safe to sign
@@ -52,7 +58,13 @@ impl CosmosPolicy {
         round: i32,
         block_hash: Option<[u8; 32]>,
     ) -> PolicyDecision {
-        self.check_vote(state, height, round, CosmosSignedMsgType::Precommit, block_hash)
+        self.check_vote(
+            state,
+            height,
+            round,
+            CosmosSignedMsgType::Precommit,
+            block_hash,
+        )
     }
 
     /// Check if a proposal is safe to sign
@@ -190,7 +202,10 @@ mod tests {
 
         // Different block for same height/round should be refused
         let decision = policy.check_prevote(&state, 100, 0, Some(hash2));
-        assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning));
+        assert_eq!(
+            decision,
+            PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning)
+        );
     }
 
     #[test]
@@ -204,7 +219,10 @@ mod tests {
 
         // Trying to vote for a block after nil vote should be refused
         let decision = policy.check_prevote(&state, 100, 0, Some(hash));
-        assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning));
+        assert_eq!(
+            decision,
+            PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning)
+        );
     }
 
     #[test]
@@ -218,7 +236,10 @@ mod tests {
 
         // Trying to vote nil after voting for a block should be refused
         let decision = policy.check_prevote(&state, 100, 0, None);
-        assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning));
+        assert_eq!(
+            decision,
+            PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning)
+        );
     }
 
     #[test]
@@ -294,7 +315,10 @@ mod tests {
 
         // Proposal for hash2 should be refused
         let decision = policy.check_proposal(&state, 100, 0, hash2);
-        assert_eq!(decision, PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning));
+        assert_eq!(
+            decision,
+            PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning)
+        );
     }
 
     #[test]
@@ -306,7 +330,7 @@ mod tests {
         assert!(policy.validate_request(100, 5));
 
         // Invalid requests
-        assert!(!policy.validate_request(0, 0));  // Height 0 invalid
+        assert!(!policy.validate_request(0, 0)); // Height 0 invalid
         assert!(!policy.validate_request(-1, 0)); // Negative height invalid
         assert!(!policy.validate_request(1, -1)); // Negative round invalid
     }

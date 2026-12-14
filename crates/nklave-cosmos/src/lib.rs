@@ -34,4 +34,4 @@ pub mod types;
 pub use error::CosmosError;
 pub use server::{CosmosServer, CosmosServerConfig, CosmosServerHandle};
 pub use service::CosmosSigningService;
-pub use types::{SignedMsgType, VoteInfo, ProposalInfo};
+pub use types::{ProposalInfo, SignedMsgType, VoteInfo};

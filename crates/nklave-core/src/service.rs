@@ -117,19 +117,14 @@ impl SigningService {
     }
 
     /// Set or verify the genesis validators root
-    pub fn set_genesis_validators_root(
-        &self,
-        root: [u8; 32],
-    ) -> Result<(), SigningServiceError> {
+    pub fn set_genesis_validators_root(&self, root: [u8; 32]) -> Result<(), SigningServiceError> {
         let mut genesis_root = self.genesis_validators_root.write().unwrap();
 
         match *genesis_root {
-            Some(existing) if existing != root => {
-                Err(SigningServiceError::GenesisRootMismatch {
-                    expected: existing,
-                    actual: root,
-                })
-            }
+            Some(existing) if existing != root => Err(SigningServiceError::GenesisRootMismatch {
+                expected: existing,
+                actual: root,
+            }),
             Some(_) => Ok(()), // Already set to same value
             None => {
                 *genesis_root = Some(root);
@@ -153,7 +148,11 @@ impl SigningService {
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
         let start = Instant::now();
-        let validator_hex = format!("0x{}...{}", &hex::encode(&pubkey[..4]), &hex::encode(&pubkey[44..]));
+        let validator_hex = format!(
+            "0x{}...{}",
+            &hex::encode(&pubkey[..4]),
+            &hex::encode(&pubkey[44..])
+        );
 
         // Get the keypair
         let keypairs = self.keypairs.read().unwrap();
@@ -220,7 +219,11 @@ impl SigningService {
 
                 // Record metrics
                 let elapsed = start.elapsed().as_secs_f64();
-                metrics::record_signing_refusal("block_proposal", &code.to_string(), &validator_hex);
+                metrics::record_signing_refusal(
+                    "block_proposal",
+                    &code.to_string(),
+                    &validator_hex,
+                );
                 metrics::record_signing_latency("block_proposal", elapsed);
 
                 Err(SigningServiceError::SlashingProtection(code))
@@ -239,7 +242,11 @@ impl SigningService {
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
         let start = Instant::now();
-        let validator_hex = format!("0x{}...{}", &hex::encode(&pubkey[..4]), &hex::encode(&pubkey[44..]));
+        let validator_hex = format!(
+            "0x{}...{}",
+            &hex::encode(&pubkey[..4]),
+            &hex::encode(&pubkey[44..])
+        );
 
         // Get the keypair
         let keypairs = self.keypairs.read().unwrap();
@@ -254,9 +261,9 @@ impl SigningService {
             .or_insert_with(|| ValidatorState::new(*pubkey));
 
         // Check slashing protection
-        let decision = self
-            .policy
-            .check_attestation(state, source_epoch, target_epoch, &signing_root);
+        let decision =
+            self.policy
+                .check_attestation(state, source_epoch, target_epoch, &signing_root);
 
         match decision {
             PolicyDecision::Allow => {
@@ -332,7 +339,11 @@ impl SigningService {
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
         let start = Instant::now();
-        let validator_hex = format!("0x{}...{}", &hex::encode(&pubkey[..4]), &hex::encode(&pubkey[44..]));
+        let validator_hex = format!(
+            "0x{}...{}",
+            &hex::encode(&pubkey[..4]),
+            &hex::encode(&pubkey[44..])
+        );
         let type_name = signing_type.as_str();
 
         // Get the keypair
@@ -550,7 +561,10 @@ pub enum SigningServiceError {
     Integrity(#[from] IntegrityError),
 
     #[error("Genesis validators root mismatch: expected 0x{}, got 0x{}", hex::encode(.expected), hex::encode(.actual))]
-    GenesisRootMismatch { expected: [u8; 32], actual: [u8; 32] },
+    GenesisRootMismatch {
+        expected: [u8; 32],
+        actual: [u8; 32],
+    },
 
     #[error("Invalid signing root: {0}")]
     InvalidSigningRoot(String),
@@ -594,7 +608,9 @@ mod tests {
         let result2 = service.sign_block_proposal(&pubkey, 100, [2u8; 32]);
         assert!(matches!(
             result2,
-            Err(SigningServiceError::SlashingProtection(RefusalCode::DoubleProposal))
+            Err(SigningServiceError::SlashingProtection(
+                RefusalCode::DoubleProposal
+            ))
         ));
     }
 
@@ -621,7 +637,9 @@ mod tests {
         let result2 = service.sign_attestation(&pubkey, 10, 11, [2u8; 32]);
         assert!(matches!(
             result2,
-            Err(SigningServiceError::SlashingProtection(RefusalCode::DoubleVote))
+            Err(SigningServiceError::SlashingProtection(
+                RefusalCode::DoubleVote
+            ))
         ));
     }
 
@@ -638,7 +656,9 @@ mod tests {
         let result2 = service.sign_attestation(&pubkey, 3, 12, [2u8; 32]);
         assert!(matches!(
             result2,
-            Err(SigningServiceError::SlashingProtection(RefusalCode::SurroundVote))
+            Err(SigningServiceError::SlashingProtection(
+                RefusalCode::SurroundVote
+            ))
         ));
     }
 

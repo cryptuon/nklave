@@ -4,11 +4,14 @@
 
 use anyhow::{Context, Result};
 use metrics_exporter_prometheus::PrometheusBuilder;
-use nklave_api::{create_router_with_ui, create_router_with_ui_and_auth, ApiConfig, AppState, AuthConfig as ApiAuthConfig, AuthMode, FullApiConfig};
+use nklave_api::{
+    create_router_with_ui, create_router_with_ui_and_auth, ApiConfig, AppState,
+    AuthConfig as ApiAuthConfig, AuthMode, FullApiConfig,
+};
 use nklave_core::{load_keystores_from_dir, metrics as core_metrics, SigningService};
 use nklave_storage::{
-    Checkpoint, CheckpointProvider, CheckpointScheduler, CheckpointSchedulerHandle,
-    DecisionLog, SchedulerConfig,
+    Checkpoint, CheckpointProvider, CheckpointScheduler, CheckpointSchedulerHandle, DecisionLog,
+    SchedulerConfig,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -69,10 +72,18 @@ async fn main() -> Result<()> {
     core_metrics::init_startup_metrics();
 
     // Ensure directories exist
-    std::fs::create_dir_all(&config.keys_dir)
-        .with_context(|| format!("Failed to create keys directory: {}", config.keys_dir.display()))?;
-    std::fs::create_dir_all(&config.data_dir)
-        .with_context(|| format!("Failed to create data directory: {}", config.data_dir.display()))?;
+    std::fs::create_dir_all(&config.keys_dir).with_context(|| {
+        format!(
+            "Failed to create keys directory: {}",
+            config.keys_dir.display()
+        )
+    })?;
+    std::fs::create_dir_all(&config.data_dir).with_context(|| {
+        format!(
+            "Failed to create data directory: {}",
+            config.data_dir.display()
+        )
+    })?;
 
     // Get keystore password from environment
     let password = std::env::var("NKLAVE_KEYSTORE_PASSWORD").unwrap_or_default();
@@ -104,16 +115,16 @@ async fn main() -> Result<()> {
     let signing_service = if checkpoint_path.exists() {
         // Load from checkpoint
         tracing::info!(path = %checkpoint_path.display(), "Loading state from checkpoint");
-        let checkpoint = Checkpoint::load(&checkpoint_path)
-            .with_context(|| "Failed to load checkpoint")?;
+        let checkpoint =
+            Checkpoint::load(&checkpoint_path).with_context(|| "Failed to load checkpoint")?;
 
         let integrity = checkpoint.restore_integrity();
         let service = SigningService::with_state(keypairs, checkpoint.validators, integrity);
 
         // Replay log entries after checkpoint
         if log_path.exists() {
-            let log = DecisionLog::open(&log_path)
-                .with_context(|| "Failed to open decision log")?;
+            let log =
+                DecisionLog::open(&log_path).with_context(|| "Failed to open decision log")?;
 
             if log.last_sequence() > checkpoint.sequence {
                 tracing::info!(
@@ -123,11 +134,13 @@ async fn main() -> Result<()> {
                 );
 
                 // Get records to replay
-                let records = log.replay_from(checkpoint.sequence + 1)
+                let records = log
+                    .replay_from(checkpoint.sequence + 1)
                     .with_context(|| "Failed to replay log")?;
 
                 // Replay them
-                service.replay_records(records)
+                service
+                    .replay_records(records)
                     .with_context(|| "Failed to apply replayed records")?;
             }
         }
@@ -142,7 +155,8 @@ async fn main() -> Result<()> {
     let signing_service = Arc::new(signing_service);
 
     // Start checkpoint scheduler if configured
-    let scheduler_handle: Option<CheckpointSchedulerHandle> = if config.checkpoint_interval_secs > 0 {
+    let scheduler_handle: Option<CheckpointSchedulerHandle> = if config.checkpoint_interval_secs > 0
+    {
         let provider = Arc::new(SigningServiceCheckpointProvider {
             service: signing_service.clone(),
         });
@@ -189,7 +203,10 @@ async fn main() -> Result<()> {
                     tracing::warn!("Bearer auth configured but no tokens provided");
                     None
                 } else {
-                    tracing::info!(token_count = all_tokens.len(), "Bearer token authentication enabled");
+                    tracing::info!(
+                        token_count = all_tokens.len(),
+                        "Bearer token authentication enabled"
+                    );
                     Some(ApiAuthConfig::with_bearer_tokens(all_tokens))
                 }
             }
@@ -199,7 +216,10 @@ async fn main() -> Result<()> {
             }
             config::AuthConfig::BearerOrMtls { tokens: _ } => {
                 let all_tokens = auth_config.get_tokens();
-                tracing::info!(token_count = all_tokens.len(), "Bearer or mTLS authentication enabled");
+                tracing::info!(
+                    token_count = all_tokens.len(),
+                    "Bearer or mTLS authentication enabled"
+                );
                 Some(ApiAuthConfig {
                     mode: AuthMode::BearerOrMtls { tokens: all_tokens },
                     ..ApiAuthConfig::default()
@@ -208,25 +228,39 @@ async fn main() -> Result<()> {
         };
 
         if let Some(api_auth) = api_auth_config {
-            create_router_with_ui_and_auth(state.clone(), FullApiConfig {
-                auth: Some(api_auth),
-                ..FullApiConfig::default()
-            })
+            create_router_with_ui_and_auth(
+                state.clone(),
+                FullApiConfig {
+                    auth: Some(api_auth),
+                    ..FullApiConfig::default()
+                },
+            )
         } else {
             create_router_with_ui(state.clone(), ApiConfig::default())
         }
     } else {
         // Check for environment variable token
         let env_tokens: Vec<String> = std::env::var("NKLAVE_API_TOKENS")
-            .map(|s| s.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect())
+            .map(|s| {
+                s.split(',')
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
             .unwrap_or_default();
 
         if !env_tokens.is_empty() {
-            tracing::info!(token_count = env_tokens.len(), "Bearer token authentication enabled via environment");
-            create_router_with_ui_and_auth(state.clone(), FullApiConfig {
-                auth: Some(ApiAuthConfig::with_bearer_tokens(env_tokens)),
-                ..FullApiConfig::default()
-            })
+            tracing::info!(
+                token_count = env_tokens.len(),
+                "Bearer token authentication enabled via environment"
+            );
+            create_router_with_ui_and_auth(
+                state.clone(),
+                FullApiConfig {
+                    auth: Some(ApiAuthConfig::with_bearer_tokens(env_tokens)),
+                    ..FullApiConfig::default()
+                },
+            )
         } else {
             tracing::warn!("No authentication configured - API endpoints are unprotected");
             create_router_with_ui(state.clone(), ApiConfig::default())
@@ -278,7 +312,9 @@ async fn main() -> Result<()> {
     // Perform graceful shutdown with final checkpoint
     // (This is a backup in case the scheduler didn't save or wasn't running)
     tracing::info!("Creating final checkpoint before shutdown...");
-    if let Err(e) = create_shutdown_checkpoint(&state, &checkpoint_path, config.checkpoint_backup_count) {
+    if let Err(e) =
+        create_shutdown_checkpoint(&state, &checkpoint_path, config.checkpoint_backup_count)
+    {
         tracing::error!(error = %e, "Failed to create final checkpoint");
     } else {
         tracing::info!("Final checkpoint created successfully");
@@ -349,14 +385,14 @@ fn create_shutdown_checkpoint(
     );
 
     // Save the checkpoint atomically with backup rotation
-    checkpoint.save_atomic(checkpoint_path, backup_count)
+    checkpoint
+        .save_atomic(checkpoint_path, backup_count)
         .with_context(|| format!("Failed to save checkpoint to {}", checkpoint_path.display()))?;
 
     // Also sync the decision log if present
     if let Some(ref log_mutex) = state.decision_log {
         if let Ok(mut log) = log_mutex.lock() {
-            log.sync()
-                .with_context(|| "Failed to sync decision log")?;
+            log.sync().with_context(|| "Failed to sync decision log")?;
             tracing::debug!("Decision log synced");
         }
     }

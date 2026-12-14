@@ -3,7 +3,9 @@
 //! Wraps the core SigningService to provide Cosmos-specific signing operations
 
 use crate::error::{CosmosError, RemoteSignerCode};
-use crate::types::{canonical_proposal_sign_bytes, canonical_vote_sign_bytes, ProposalInfo, SignedMsgType, VoteInfo};
+use crate::types::{
+    canonical_proposal_sign_bytes, canonical_vote_sign_bytes, ProposalInfo, SignedMsgType, VoteInfo,
+};
 use nklave_core::policy::cosmos::CosmosPolicy;
 use nklave_core::policy::types::PolicyDecision;
 use nklave_core::state::validator::{ChainState, CosmosSignedMsgType, ValidatorState};
@@ -46,7 +48,11 @@ impl CosmosSigningService {
         let states = signing_service.validator_states();
         for (pubkey, state) in states {
             if matches!(state.chain_state, Some(ChainState::Cosmos(_))) {
-                service.validator_states.write().unwrap().insert(pubkey, state);
+                service
+                    .validator_states
+                    .write()
+                    .unwrap()
+                    .insert(pubkey, state);
             }
         }
         service
@@ -60,9 +66,9 @@ impl CosmosSigningService {
         // Initialize validator state if not exists
         {
             let mut states = self.validator_states.write().unwrap();
-            states.entry(pubkey_48).or_insert_with(|| {
-                ValidatorState::new_cosmos(pubkey_32)
-            });
+            states
+                .entry(pubkey_48)
+                .or_insert_with(|| ValidatorState::new_cosmos(pubkey_32));
         }
 
         // Store keypair
@@ -76,7 +82,11 @@ impl CosmosSigningService {
 
     /// Get the public key for a registered validator
     pub fn get_public_key(&self, pubkey_32: &[u8; 32]) -> Option<[u8; 32]> {
-        self.keypairs.read().unwrap().get(pubkey_32).map(|kp| kp.public_key_bytes())
+        self.keypairs
+            .read()
+            .unwrap()
+            .get(pubkey_32)
+            .map(|kp| kp.public_key_bytes())
     }
 
     /// Get the first registered public key (for single-validator setups)
@@ -107,16 +117,15 @@ impl CosmosSigningService {
         vote: &mut Vote,
     ) -> Result<Vec<u8>, (CosmosError, Option<RemoteSignerCode>)> {
         // Verify chain ID
-        self.verify_chain_id(chain_id)
-            .map_err(|e| (e, None))?;
+        self.verify_chain_id(chain_id).map_err(|e| (e, None))?;
 
         // Extract vote info
-        let vote_info = VoteInfo::from_vote(vote)
-            .map_err(|e| (e, None))?;
+        let vote_info = VoteInfo::from_vote(vote).map_err(|e| (e, None))?;
 
         // Find the keypair for this validator
         let keypairs = self.keypairs.read().unwrap();
-        let keypair = self.find_keypair_by_address(&vote_info.validator_address, &keypairs)
+        let keypair = self
+            .find_keypair_by_address(&vote_info.validator_address, &keypairs)
             .ok_or_else(|| {
                 let err = CosmosError::ValidatorNotFound {
                     pubkey_hex: hex::encode(&vote_info.validator_address),
@@ -130,25 +139,37 @@ impl CosmosSigningService {
         let decision = {
             let states = self.validator_states.read().unwrap();
             let state = states.get(&pubkey_48).ok_or_else(|| {
-                (CosmosError::ValidatorNotFound {
-                    pubkey_hex: hex::encode(pubkey_48),
-                }, Some(RemoteSignerCode::NotFound))
+                (
+                    CosmosError::ValidatorNotFound {
+                        pubkey_hex: hex::encode(pubkey_48),
+                    },
+                    Some(RemoteSignerCode::NotFound),
+                )
             })?;
 
             let cosmos_state = match &state.chain_state {
                 Some(ChainState::Cosmos(cs)) => cs,
                 _ => {
-                    return Err((CosmosError::Internal("Validator is not Cosmos type".to_string()), None));
+                    return Err((
+                        CosmosError::Internal("Validator is not Cosmos type".to_string()),
+                        None,
+                    ));
                 }
             };
 
             match vote_info.msg_type {
-                SignedMsgType::Prevote => {
-                    self.policy.check_prevote(cosmos_state, vote_info.height, vote_info.round, vote_info.block_hash)
-                }
-                SignedMsgType::Precommit => {
-                    self.policy.check_precommit(cosmos_state, vote_info.height, vote_info.round, vote_info.block_hash)
-                }
+                SignedMsgType::Prevote => self.policy.check_prevote(
+                    cosmos_state,
+                    vote_info.height,
+                    vote_info.round,
+                    vote_info.block_hash,
+                ),
+                SignedMsgType::Precommit => self.policy.check_precommit(
+                    cosmos_state,
+                    vote_info.height,
+                    vote_info.round,
+                    vote_info.block_hash,
+                ),
                 _ => {
                     return Err((CosmosError::InvalidVoteType(vote.r#type), None));
                 }
@@ -191,7 +212,9 @@ impl CosmosSigningService {
             let mut states = self.validator_states.write().unwrap();
             if let Some(state) = states.get_mut(&pubkey_48) {
                 if let Some(ChainState::Cosmos(ref mut cosmos_state)) = state.chain_state {
-                    let msg_type = vote_info.msg_type.to_core_type()
+                    let msg_type = vote_info
+                        .msg_type
+                        .to_core_type()
                         .ok_or_else(|| (CosmosError::InvalidVoteType(vote.r#type), None))?;
 
                     cosmos_state.record_vote(
@@ -224,22 +247,22 @@ impl CosmosSigningService {
         proposal: &mut Proposal,
     ) -> Result<Vec<u8>, (CosmosError, Option<RemoteSignerCode>)> {
         // Verify chain ID
-        self.verify_chain_id(chain_id)
-            .map_err(|e| (e, None))?;
+        self.verify_chain_id(chain_id).map_err(|e| (e, None))?;
 
         // Extract proposal info
-        let proposal_info = ProposalInfo::from_proposal(proposal)
-            .map_err(|e| (e, None))?;
+        let proposal_info = ProposalInfo::from_proposal(proposal).map_err(|e| (e, None))?;
 
         // For proposals, we need to find the keypair differently
         // In a single-validator setup, use the first available keypair
         let keypairs = self.keypairs.read().unwrap();
-        let keypair = keypairs.values().next()
-            .ok_or_else(|| {
-                (CosmosError::ValidatorNotFound {
+        let keypair = keypairs.values().next().ok_or_else(|| {
+            (
+                CosmosError::ValidatorNotFound {
                     pubkey_hex: "no validators registered".to_string(),
-                }, Some(RemoteSignerCode::NotFound))
-            })?;
+                },
+                Some(RemoteSignerCode::NotFound),
+            )
+        })?;
 
         let pubkey_48 = keypair.public_key_bytes_padded();
 
@@ -247,19 +270,30 @@ impl CosmosSigningService {
         let decision = {
             let states = self.validator_states.read().unwrap();
             let state = states.get(&pubkey_48).ok_or_else(|| {
-                (CosmosError::ValidatorNotFound {
-                    pubkey_hex: hex::encode(pubkey_48),
-                }, Some(RemoteSignerCode::NotFound))
+                (
+                    CosmosError::ValidatorNotFound {
+                        pubkey_hex: hex::encode(pubkey_48),
+                    },
+                    Some(RemoteSignerCode::NotFound),
+                )
             })?;
 
             let cosmos_state = match &state.chain_state {
                 Some(ChainState::Cosmos(cs)) => cs,
                 _ => {
-                    return Err((CosmosError::Internal("Validator is not Cosmos type".to_string()), None));
+                    return Err((
+                        CosmosError::Internal("Validator is not Cosmos type".to_string()),
+                        None,
+                    ));
                 }
             };
 
-            self.policy.check_proposal(cosmos_state, proposal_info.height, proposal_info.round, proposal_info.block_hash)
+            self.policy.check_proposal(
+                cosmos_state,
+                proposal_info.height,
+                proposal_info.round,
+                proposal_info.block_hash,
+            )
         };
 
         match decision {

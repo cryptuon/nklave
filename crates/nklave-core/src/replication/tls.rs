@@ -90,9 +90,8 @@ impl ReplicationTlsConfig {
 
     /// Load the private key from the key file
     fn load_private_key(&self) -> Result<PrivateKeyDer<'static>, TlsError> {
-        let file = File::open(&self.key_path).map_err(|e| {
-            TlsError::PrivateKeyRead(format!("{}: {}", self.key_path.display(), e))
-        })?;
+        let file = File::open(&self.key_path)
+            .map_err(|e| TlsError::PrivateKeyRead(format!("{}: {}", self.key_path.display(), e)))?;
         let mut reader = BufReader::new(file);
 
         let key = rustls_pemfile::private_key(&mut reader)
@@ -137,11 +136,12 @@ impl ReplicationTlsConfig {
 
         let mut config = if self.require_client_cert {
             // mTLS: require and verify client certificates
-            let client_cert_verifier = tokio_rustls::rustls::server::WebPkiClientVerifier::builder(
-                Arc::new(ca_certs),
-            )
-            .build()
-            .map_err(|e| TlsError::Configuration(format!("Failed to build client verifier: {}", e)))?;
+            let client_cert_verifier =
+                tokio_rustls::rustls::server::WebPkiClientVerifier::builder(Arc::new(ca_certs))
+                    .build()
+                    .map_err(|e| {
+                        TlsError::Configuration(format!("Failed to build client verifier: {}", e))
+                    })?;
 
             ServerConfig::builder()
                 .with_client_cert_verifier(client_cert_verifier)
@@ -197,13 +197,11 @@ pub enum ReplicationTlsStream {
 
 impl ReplicationTlsStream {
     /// Accept a TLS connection on the server side
-    pub async fn accept(
-        acceptor: &TlsAcceptor,
-        stream: TcpStream,
-    ) -> Result<Self, TlsError> {
-        let tls_stream = acceptor.accept(stream).await.map_err(|e| {
-            TlsError::Handshake(format!("Server TLS handshake failed: {}", e))
-        })?;
+    pub async fn accept(acceptor: &TlsAcceptor, stream: TcpStream) -> Result<Self, TlsError> {
+        let tls_stream = acceptor
+            .accept(stream)
+            .await
+            .map_err(|e| TlsError::Handshake(format!("Server TLS handshake failed: {}", e)))?;
         Ok(ReplicationTlsStream::Server(TlsStream::Server(tls_stream)))
     }
 
@@ -216,9 +214,10 @@ impl ReplicationTlsStream {
         let server_name = ServerName::try_from(server_name.to_string())
             .map_err(|e| TlsError::Configuration(format!("Invalid server name: {}", e)))?;
 
-        let tls_stream = connector.connect(server_name, stream).await.map_err(|e| {
-            TlsError::Handshake(format!("Client TLS handshake failed: {}", e))
-        })?;
+        let tls_stream = connector
+            .connect(server_name, stream)
+            .await
+            .map_err(|e| TlsError::Handshake(format!("Client TLS handshake failed: {}", e)))?;
         Ok(ReplicationTlsStream::Client(TlsStream::Client(tls_stream)))
     }
 
