@@ -226,18 +226,14 @@ fn validate_bearer_token(request: &Request, valid_tokens: &[String]) -> Result<(
 
 /// Validate mTLS client certificate
 fn validate_mtls(request: &Request) -> Result<(), AuthError> {
-    // Check for client certificate info in request extensions
-    // This is set by the TLS layer when client certificates are presented
-    // For now, we check for a custom header that could be set by a reverse proxy
-    // In production, this would be extracted from the TLS connection
-
-    let has_client_cert = request.headers().get("X-Client-Cert-DN").is_some();
-
-    // Also check request extensions for rustls client cert
-    // This would be populated by axum-server with rustls
-    let has_tls_client_cert = request.extensions().get::<ClientCertInfo>().is_some();
-
-    if has_client_cert || has_tls_client_cert {
+    // Only a `ClientCertInfo` extension inserted by the TLS layer counts as a
+    // verified client certificate. Request headers (for example
+    // `X-Client-Cert-DN`) are never trusted: any client that can reach the port
+    // can set them, so accepting them was an authentication bypass.
+    //
+    // Note: the API TLS listener does not request client certificates yet, so
+    // nothing inserts `ClientCertInfo` today and this check fails closed.
+    if request.extensions().get::<ClientCertInfo>().is_some() {
         Ok(())
     } else {
         Err(AuthError {
@@ -305,5 +301,28 @@ mod tests {
         let config = AuthConfig::default();
         assert!(config.is_unauthenticated_path("/health"));
         assert!(config.is_unauthenticated_path("/health?foo=bar"));
+    }
+
+    #[test]
+    fn test_mtls_rejects_spoofed_client_cert_header() {
+        let request = Request::builder()
+            .uri("/api/v1/eth2/publicKeys")
+            .header("X-Client-Cert-DN", "CN=attacker")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert!(validate_mtls(&request).is_err());
+    }
+
+    #[test]
+    fn test_mtls_accepts_tls_layer_cert_info() {
+        let mut request = Request::builder()
+            .uri("/api/v1/eth2/publicKeys")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        request.extensions_mut().insert(ClientCertInfo {
+            dn: "CN=validator-client".to_string(),
+            cn: Some("validator-client".to_string()),
+        });
+        assert!(validate_mtls(&request).is_ok());
     }
 }

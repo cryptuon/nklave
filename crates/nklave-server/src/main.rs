@@ -213,14 +213,20 @@ async fn main() -> Result<()> {
                 }
             }
             config::AuthConfig::Mtls => {
-                tracing::info!("mTLS authentication enabled");
-                Some(ApiAuthConfig::with_mtls_only())
+                // The API TLS listener does not request or verify client
+                // certificates yet, so mTLS-only mode would reject every request.
+                // Refuse to start rather than run with a broken auth setup.
+                anyhow::bail!(
+                    "auth mode \"mtls\" is not supported yet: the API listener does not \
+                     verify client certificates. Use mode = \"bearer\"."
+                );
             }
             config::AuthConfig::BearerOrMtls { tokens: _ } => {
                 let all_tokens = auth_config.get_tokens();
-                tracing::info!(
+                tracing::warn!(
                     token_count = all_tokens.len(),
-                    "Bearer or mTLS authentication enabled"
+                    "bearer_or_mtls: the API listener does not verify client certificates yet, \
+                     so only bearer tokens are accepted"
                 );
                 Some(ApiAuthConfig {
                     mode: AuthMode::BearerOrMtls { tokens: all_tokens },
