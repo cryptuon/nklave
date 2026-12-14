@@ -10,7 +10,7 @@ authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
-description = "Web3Signer-compatible HTTP API with embedded UI for Nklave"
+description = "Web3Signer-style HTTP API with embedded UI for Nklave"
 
 [dependencies]
 nklave-core = { workspace = true }

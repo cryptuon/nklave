@@ -7,7 +7,7 @@ Web3Signer-compatible HTTP API with embedded UI for [Nklave](https://github.com/
 
 ## Features
 
-- **Web3Signer Compatible** - Drop-in replacement for existing validator setups
+- **Web3Signer-style API** - Same endpoints and pre-Electra request types as Web3Signer; not yet a drop-in replacement (see issues #1 and #2)
 - **Embedded UI** - Vue.js dashboard compiled into the binary
 - **Authentication** - Bearer token and mTLS support
 - **Authorization** - Role-based access control (read, sign, admin)
