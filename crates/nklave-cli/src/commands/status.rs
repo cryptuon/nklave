@@ -60,13 +60,7 @@ pub async fn run(api_url: &str, format: OutputFormat) -> Result<()> {
             .send()
             .await
             .ok()
-            .and_then(|r| {
-                if r.status().is_success() {
-                    Some(r)
-                } else {
-                    None
-                }
-            })
+            .filter(|r| r.status().is_success())
             .and_then(|r| {
                 tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current()

@@ -150,8 +150,8 @@ impl SigningService {
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
-            &hex::encode(&pubkey[..4]),
-            &hex::encode(&pubkey[44..])
+            hex::encode(&pubkey[..4]),
+            hex::encode(&pubkey[44..])
         );
 
         // Get the keypair
@@ -244,8 +244,8 @@ impl SigningService {
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
-            &hex::encode(&pubkey[..4]),
-            &hex::encode(&pubkey[44..])
+            hex::encode(&pubkey[..4]),
+            hex::encode(&pubkey[44..])
         );
 
         // Get the keypair
@@ -341,8 +341,8 @@ impl SigningService {
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
-            &hex::encode(&pubkey[..4]),
-            &hex::encode(&pubkey[44..])
+            hex::encode(&pubkey[..4]),
+            hex::encode(&pubkey[44..])
         );
         let type_name = signing_type.as_str();
 
