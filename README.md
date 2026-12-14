@@ -13,6 +13,8 @@ nklave sits between a validator client and its signing keys. Every signing reque
 
 > **Status: experimental and unaudited. Do not use it with mainnet keys.**
 > In particular, nklave currently signs the `signingRoot` sent by the client without recomputing it from the request body ([#1](https://github.com/cryptuon/nklave/issues/1)). Until that lands, nklave protects against honest mistakes (two validator clients running the same keys, restored databases, migrations) but **not** against a malicious or compromised validator client. nklave also holds keys in its own process, so it only adds isolation if it runs on a separate, hardened host.
+>
+> **Token:** none. This project has no token, and none is planned.
 
 ## Why a slashing-protection signer matters now
 
