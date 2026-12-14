@@ -1,4 +1,4 @@
-[![CI](https://github.com/cryptuon/nklave/actions/workflows/ci.yml/badge.svg)](https://github.com/cryptuon/nklave/actions)
+[![CI](https://github.com/cryptuon/nklave/actions/workflows/ci.yml/badge.svg)](https://github.com/cryptuon/nklave/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Docs](https://img.shields.io/badge/docs-cryptuon.com-blue)](https://docs.cryptuon.com/nklave)
 [![Crates.io](https://img.shields.io/crates/v/nklave-core.svg)](https://crates.io/crates/nklave-core)
@@ -7,25 +7,24 @@
 
 **[🌐 Site](https://nklave.cryptuon.com/) · [📚 Docs](https://docs.cryptuon.com/nklave/) · [📦 crates.io package](https://crates.io/crates/nklave-core) · [🔬 Cryptuon Research](https://github.com/cryptuon)**
 
-**Policy-enforcing trust boundary for PoS validators — the slashing firewall in front of your signing keys.**
+**Web3Signer-style remote signer in Rust that refuses slashable validator signatures (EIP-3076). Experimental.**
 
-Nklave is a signing security layer that makes slashable signing impossible by construction. It sits between validator clients and signing keys, enforcing EIP-3076 slashing-prevention rules and configurable policies before any signature is produced — so a compromised or buggy validator client cannot produce a slashable signature, even when the host is fully compromised.
+nklave sits between a validator client and its signing keys. Every signing request goes through a policy check first, and a request that would be slashable (a double proposal, a double vote or a surround vote on Ethereum) is refused with HTTP 412 before the key is used. Every decision is written to a hash-chained log.
 
-## Why this matters in 2026: restaking multiplies your slashing surface
+> **Status: experimental and unaudited. Do not use it with mainnet keys.**
+> In particular, nklave currently signs the `signingRoot` sent by the client without recomputing it from the request body ([#1](https://github.com/cryptuon/nklave/issues/1)). Until that lands, nklave protects against honest mistakes (two validator clients running the same keys, restored databases, migrations) but **not** against a malicious or compromised validator client. nklave also holds keys in its own process, so it only adds isolation if it runs on a separate, hardened host.
 
-For most of proof-of-stake's history, a validator key faced exactly one slashing surface: the consensus layer of the chain it validated. Restaking changed that. As **EigenLayer-style restaking and Actively Validated Services (AVS)** go mainstream, the *same* staked capital and — increasingly — the *same* keys are opted into multiple independent slashing regimes at once. Each AVS defines its own slashing conditions. Each one is a new way to lose stake, governed by code you did not write.
+## Why a slashing-protection signer matters now
 
-That shift makes the boundary between "what asked for a signature" and "what actually gets signed" the single most valuable control point a staking operation has. A policy firewall that sits in front of the signing keys — refusing anything that violates a rule *before* the key is touched, and logging every decision — stops being a nice-to-have and becomes critical infrastructure.
+Most real slashings are operational mistakes, not attacks. On 10 September 2025, 39 validators in one SSV cluster were slashed after a maintenance error started a second copy of the same validators outside the cluster ([SSV post-mortem](https://ssv.network/blog/slashing-post-mortem-september-2025)). A signer that keeps its own signing history and refuses conflicting requests is the last line of defence against this kind of mistake, whatever runs the validator duties: a single client, a DVT node or a restaking operator setup.
 
-nklave is that firewall. Today it enforces the consensus-layer slashing rules that account for the overwhelming majority of real-world slashing incidents (double proposals, double votes, surround votes on Ethereum; height/round double-signing on CometBFT), with EIP-3076 interchange import/export for migration. Its policy layer evaluates every request to an explicit allow-or-refuse decision *before* the key is reached — exactly the shape you need as restaking pushes more, and more heterogeneous, signing constraints down onto the same keys.
-
-> **Honest scope:** nklave enforces *protocol-level* slashing prevention (EIP-3076 and equivalents). AVS-specific slashing conditions are defined per-service and are not built in — but the policy engine is designed so operators can express additional guardrails as first-class policies. See [ROADMAP.md](ROADMAP.md) for where restaking-aware policy work is headed.
+Restaking adds more slashing conditions on top of the consensus layer, and the ePBS changes in Ethereum's Glamsterdam upgrade add new signing duties. nklave today only enforces consensus-layer rules. AVS-specific conditions are not built in, and the new Glamsterdam signing types are not supported yet ([#3](https://github.com/cryptuon/nklave/issues/3)). See [ROADMAP.md](ROADMAP.md).
 
 ```
 ┌─────────────────┐         ┌─────────────────────────────────┐         ┌─────────────────┐
-│ Validator Client│         │            Nklave               │         │  Signing Keys   │
+│ Validator Client│         │            nklave               │         │  Signing Keys   │
 │                 │  Sign   │  ┌───────────────────────────┐  │         │                 │
-│  - Lighthouse   │ ──────▶ │  │     Policy Engine         │  │ ──────▶ │  - BLS (ETH2)   │
+│  - Lighthouse   │ ──────▶ │  │     Policy Engine         │  │ ──────▶ │  - BLS (ETH)    │
 │  - Teku         │         │  │  ┌─────────────────────┐  │  │         │  - Ed25519      │
 │  - Prysm        │ ◀────── │  │  │ Slashing Protection │  │  │ ◀────── │    (Cosmos)     │
 │  - Lodestar     │  Sig/   │  │  └─────────────────────┘  │  │  Sign   │                 │
@@ -39,73 +38,78 @@ nklave is that firewall. Today it enforces the consensus-layer slashing rules th
                             └───────────────────────┘
 ```
 
-## Quick Start
+Validator client compatibility has not been tested end to end against current client releases yet. Post-Electra request types such as `AGGREGATE_AND_PROOF_V2` are not supported ([#2](https://github.com/cryptuon/nklave/issues/2)).
 
-### Docker
-
-```bash
-docker run -p 9000:9000 ghcr.io/cryptuon/nklave
-```
-
-### From Source
-
-```bash
-cargo install nklave-server
-nklave --keys-dir ./keys --data-dir ./data
-```
-
-### With Docker Compose
+## Quick start (local, test keys only)
 
 ```bash
 git clone https://github.com/cryptuon/nklave
 cd nklave
-docker compose -f docker/docker-compose.yml up
+
+# Generate two throwaway BLS keystores for testing
+cargo run -p nklave-server --bin generate-test-keys -- --count 2 --output ./keys --password testpassword
+
+# Run the server. It reads NKLAVE_CONFIG (default ./config.toml) and NKLAVE_* variables.
+NKLAVE_KEYS_DIR=./keys NKLAVE_DATA_DIR=./data NKLAVE_KEYSTORE_PASSWORD=testpassword \
+  cargo run -p nklave-server --bin nklave
+
+curl -s http://127.0.0.1:9000/upcheck
 ```
 
-## Features
+There is no published container image yet, and the Dockerfile and crates.io 0.1.0 release are out of date ([#10](https://github.com/cryptuon/nklave/issues/10)).
 
-- **Enforce before the key is touched** - The policy chain evaluates every request first; a refused request never reaches the keystore or HSM. Slashable signing is impossible by construction, even if the host is compromised.
-- **Web3Signer Compatible** - Drop-in replacement for existing validator setups
-- **Slashing Protection** - Enforces EIP-3076 and custom rules at the signing layer
-- **First-class policy engine** - Slashing rules live in a dedicated policy module (`nklave-core::policy`) that returns an explicit `Allow`/`Refuse(code)` decision per request — a real enforcement layer, not a config afterthought, and the extension point that matters as restaking pushes more signing constraints onto the same keys
-- **Multi-Chain** - Ethereum (BLS), Cosmos/CometBFT (Ed25519), extensible to others
-- **Audit Trail** - Append-only decision logs with cryptographic chaining
-- **State Integrity** - Rollback-resistant checkpoints prevent state manipulation
-- **Embedded UI** - Vue.js dashboard for monitoring and operations
-- **High Availability** - Primary/passive replication with automatic failover
+## What works today
+
+- **Ethereum slashing rules**: double proposal, double vote and surround vote checks, plus EIP-3076 low watermarks (requests below the lowest signed slot or epoch are refused). Covered by unit tests in `crates/nklave-core/src/policy/ethereum.rs`.
+- **Web3Signer-style HTTP API**: `GET /api/v1/eth2/publicKeys`, `POST /api/v1/eth2/sign/:pubkey` for the pre-Electra request types.
+- **EIP-3076 import and export** with the `slashing-protection` binary.
+- **Decision log and checkpoints**: hash-chained decision log and periodic checkpoints that detect rollback of the state files. Detection relies on files on the same host; there is no hardware anchoring.
+- **Bearer-token auth and TLS** on the API. mTLS for the API is not implemented ([#5](https://github.com/cryptuon/nklave/issues/5)).
+- **Prometheus metrics and an embedded Vue dashboard.**
+
+## In progress or planned
+
+- Recomputing signing roots from the request instead of trusting the client ([#1](https://github.com/cryptuon/nklave/issues/1)).
+- High availability: primary/passive replication code exists in `nklave-core`, but the server does not start it ([#4](https://github.com/cryptuon/nklave/issues/4)).
+- Key providers: an AWS KMS key-wrapping provider exists behind the `aws-kms` feature, but the server only loads local EIP-2335 keystores ([#4](https://github.com/cryptuon/nklave/issues/4)).
+- Cosmos/CometBFT: a privval signer library with height/round double-sign checks exists in `nklave-cosmos`. It is not started by the server and does not yet speak SecretConnection or sign vote extensions ([#8](https://github.com/cryptuon/nklave/issues/8)).
+- Running the shared EIP-3076 conformance tests in CI ([#7](https://github.com/cryptuon/nklave/issues/7)).
+- Restaking-aware policies (exploratory, see [ROADMAP.md](ROADMAP.md)).
 
 ## Crates
 
 | Crate | Description |
 |-------|-------------|
-| [`nklave-core`](crates/nklave-core) | Core signing logic, BLS/Ed25519 keys, slashing protection rules |
-| [`nklave-api`](crates/nklave-api) | Web3Signer-compatible HTTP API with embedded UI |
-| [`nklave-storage`](crates/nklave-storage) | Append-only logs, checkpoints, EIP-3076 interchange |
-| [`nklave-server`](crates/nklave-server) | Main server binary with TLS, metrics, configuration |
-| [`nklave-cosmos`](crates/nklave-cosmos) | Cosmos/CometBFT remote signer protocol |
-| [`nklave-cli`](crates/nklave-cli) | CLI tools for key management and operations |
+| [`nklave-core`](crates/nklave-core) | Slashing policies, validator state, BLS/Ed25519 keys, signing service |
+| [`nklave-api`](crates/nklave-api) | Web3Signer-style HTTP API with auth and embedded UI |
+| [`nklave-storage`](crates/nklave-storage) | Decision log, checkpoints, EIP-3076 interchange |
+| [`nklave-server`](crates/nklave-server) | Server binary, config, `slashing-protection` import/export tool |
+| [`nklave-cosmos`](crates/nklave-cosmos) | CometBFT privval signer library (not wired into the server yet) |
+| [`nklave-cli`](crates/nklave-cli) | Operator CLI that talks to the HTTP API |
 
-## API Endpoints
+## API endpoints
 
 ```bash
 # Health checks
+GET  /upcheck                        # Web3Signer-compatible health check
 GET  /livez                          # Liveness probe
 GET  /readyz                         # Readiness probe
 GET  /health                         # Detailed health status
 
-# Web3Signer API
+# Web3Signer-style API
 GET  /api/v1/eth2/publicKeys         # List validator public keys
 POST /api/v1/eth2/sign/:pubkey       # Sign a message
 
 # Admin
 POST /reload                         # Reload keys from disk
 GET  /status                         # Server status
+GET  /admin/state                    # Validator watermarks
 POST /admin/checkpoint               # Force checkpoint
 ```
 
 ## Configuration
 
-Environment variables:
+The server reads a TOML file from `NKLAVE_CONFIG` (default `./config.toml`); see `crates/nklave-server/src/config.rs`. Common environment variables:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -117,31 +121,23 @@ Environment variables:
 | `NKLAVE_METRICS_ADDR` | - | Prometheus metrics endpoint |
 | `RUST_LOG` | `nklave=info` | Log level |
 
+Without `NKLAVE_API_TOKENS` or an `[auth]` / `[api.auth]` section, the API is unauthenticated. Only do that on localhost for development.
+
 ## Documentation
 
-Full documentation at [docs.cryptuon.com/nklave](https://docs.cryptuon.com/nklave):
-
-- [Architecture](https://docs.cryptuon.com/nklave/architecture)
-- [Deployment Guide](https://docs.cryptuon.com/nklave/deployment)
-- [Threat Model](https://docs.cryptuon.com/nklave/threat-model)
-- [Slashing Policy](https://docs.cryptuon.com/nklave/slashing-policy)
-- [API Reference](https://docs.cryptuon.com/nklave/api)
-
-See [ROADMAP.md](ROADMAP.md) for the project vision, milestones, and the cheapest path to a production deployment.
+- User docs: [docs.cryptuon.com/nklave](https://docs.cryptuon.com/nklave/) (being rewritten to match the code, [#9](https://github.com/cryptuon/nklave/issues/9))
+- Engineering docs in this repo: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [slashing policy](docs/slashing-policy.md), [state integrity](docs/state-integrity.md), [deployment](docs/deployment.md)
+- [ROADMAP.md](ROADMAP.md): vision, milestones and the path to a production pilot
 
 ## Contributing
 
-Contributions are welcome. Please open an issue to discuss significant changes before submitting a PR.
+Open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1). Start with [`good first issue`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`agent-ready`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready) issues, and see [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Questions go in [Discussions](https://github.com/cryptuon/nklave/discussions). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ```bash
-# Run tests
-cargo test --all
-
-# Run with coverage
-cargo llvm-cov --all-features
-
-# Run benchmarks
-cargo bench -p nklave-core
+cargo fmt --all -- --check
+RUSTFLAGS=-Dwarnings cargo clippy --workspace --all-targets
+cargo test --workspace
+cargo bench -p nklave-core     # BLS sign/keygen micro-benchmarks
 ```
 
 ## License

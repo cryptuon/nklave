@@ -2,6 +2,8 @@
 
 This threat model defines the security boundaries and claims for Nklave v1.
 
+> **Status (December 2026):** this is the *target* model, not what the current code guarantees. nklave runs as an ordinary process with keys in its memory; there is no enclave or hardware isolation yet (see ROADMAP Phase 4), so an attacker with root on the nklave host can read keys and state. nklave also signs the client-supplied `signingRoot` without recomputing it ([#1](https://github.com/cryptuon/nklave/issues/1)), so a compromised validator client can currently bypass the slashing checks. Until both are addressed, the guarantees below hold only against honest mistakes by a validator client, with nklave on a separate, trusted host.
+
 ## Attacker capabilities (assumed)
 
 The attacker can:
