@@ -38,6 +38,8 @@ impl CheckpointProvider for SigningServiceCheckpointProvider {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    install_crypto_provider();
+
     // Initialize logging
     tracing_subscriber::registry()
         .with(
@@ -323,6 +325,16 @@ async fn main() -> Result<()> {
     tracing::info!("Server shutdown complete");
 
     Ok(())
+}
+
+/// Select the rustls crypto provider for the whole process.
+///
+/// Both the `ring` and `aws-lc-rs` rustls backends end up enabled in this binary's
+/// dependency graph, so rustls cannot choose a default and axum-server panicked at
+/// startup whenever `[tls]` was configured. Installing one explicitly fixes that.
+fn install_crypto_provider() {
+    // An error only means a provider is already installed, which is fine.
+    let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 /// Load TLS configuration from certificate and key files

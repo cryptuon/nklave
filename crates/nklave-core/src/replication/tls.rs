@@ -11,6 +11,7 @@ use tokio_rustls::rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore, ServerConfig,
 };
+use tokio_rustls::rustls::{crypto::CryptoProvider, version::TLS13};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tracing::{debug, info};
 
@@ -28,6 +29,15 @@ pub struct ReplicationTlsConfig {
 
     /// Whether to require client certificates (mTLS)
     pub require_client_cert: bool,
+}
+
+/// Crypto provider used for replication TLS.
+///
+/// The dependency graph enables both the `ring` and `aws-lc-rs` rustls backends,
+/// so rustls cannot pick a process default on its own and `ServerConfig::builder()`
+/// panics at runtime. Selecting the provider explicitly avoids that.
+fn crypto_provider() -> Arc<CryptoProvider> {
+    Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider())
 }
 
 /// Errors from TLS operations
@@ -137,25 +147,33 @@ impl ReplicationTlsConfig {
         let mut config = if self.require_client_cert {
             // mTLS: require and verify client certificates
             let client_cert_verifier =
-                tokio_rustls::rustls::server::WebPkiClientVerifier::builder(Arc::new(ca_certs))
-                    .build()
+                tokio_rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
+                    Arc::new(ca_certs),
+                    crypto_provider(),
+                )
+                .build()
                     .map_err(|e| {
                         TlsError::Configuration(format!("Failed to build client verifier: {}", e))
                     })?;
 
-            ServerConfig::builder()
+            ServerConfig::builder_with_provider(crypto_provider())
+                .with_protocol_versions(&[&TLS13])
+                .map_err(|e| TlsError::Configuration(e.to_string()))?
                 .with_client_cert_verifier(client_cert_verifier)
                 .with_single_cert(certs, key)
                 .map_err(|e| TlsError::Configuration(e.to_string()))?
         } else {
             // Server-only TLS, no client cert required
-            ServerConfig::builder()
+            ServerConfig::builder_with_provider(crypto_provider())
+                .with_protocol_versions(&[&TLS13])
+                .map_err(|e| TlsError::Configuration(e.to_string()))?
                 .with_no_client_auth()
                 .with_single_cert(certs, key)
                 .map_err(|e| TlsError::Configuration(e.to_string()))?
         };
 
-        // Disable TLS 1.2 to only allow TLS 1.3
+        // Replication peers are always nklave nodes, so only TLS 1.3 is offered
+        // (see `with_protocol_versions` above).
         config.alpn_protocols = vec![b"nklave-repl".to_vec()];
 
         info!(
@@ -172,7 +190,9 @@ impl ReplicationTlsConfig {
         let key = self.load_private_key()?;
         let ca_certs = self.load_ca_certs()?;
 
-        let mut config = ClientConfig::builder()
+        let mut config = ClientConfig::builder_with_provider(crypto_provider())
+            .with_protocol_versions(&[&TLS13])
+            .map_err(|e| TlsError::Configuration(e.to_string()))?
             .with_root_certificates(ca_certs)
             .with_client_auth_cert(certs, key)
             .map_err(|e| TlsError::Configuration(e.to_string()))?;
@@ -305,5 +325,31 @@ mod tests {
         config.require_client_cert = false;
 
         assert!(!config.require_client_cert);
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name)
+    }
+
+    fn fixture_config(require_client_cert: bool) -> ReplicationTlsConfig {
+        let mut config = ReplicationTlsConfig::new(
+            fixture("test-only-cert.pem"),
+            fixture("test-only-key.pem"),
+            fixture("test-only-cert.pem"),
+        );
+        config.require_client_cert = require_client_cert;
+        config
+    }
+
+    #[test]
+    fn test_build_acceptor_and_connector_do_not_panic() {
+        // Regression test: with both rustls backends enabled, the implicit
+        // `builder()` panicked with "Could not automatically determine the
+        // process-level CryptoProvider".
+        fixture_config(true).build_acceptor().unwrap();
+        fixture_config(false).build_acceptor().unwrap();
+        fixture_config(true).build_connector().unwrap();
     }
 }
