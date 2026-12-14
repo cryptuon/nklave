@@ -1,5 +1,8 @@
 # Configuration reference
 
+!!! warning "Planned interface"
+    This page describes a planned interface. Most of the commands and keys below do not exist yet. The current server reads `NKLAVE_CONFIG` (default `./config.toml`) and `NKLAVE_*` environment variables; see `crates/nklave-server/src/config.rs` and [#9](https://github.com/cryptuon/nklave/issues/9).
+
 `nklave.toml` is the full configuration file. Defaults are conservative — most installations only need to set `signing-keys.backend` and the policy parameters.
 
 ## Top-level keys

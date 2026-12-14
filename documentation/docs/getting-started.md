@@ -1,6 +1,9 @@
 # Getting started
 
-This guide gets you from zero to a validator client signing through nklave in about five minutes.
+This guide gets you from zero to a validator client signing through nklave.
+
+!!! warning "Out of date"
+    Some commands on this page do not match the current code: there is no published container image yet and the server does not take command-line flags. The [README quick start](https://github.com/cryptuon/nklave#quick-start-local-test-keys-only) is current. Rewrite tracked in [#9](https://github.com/cryptuon/nklave/issues/9). Use throwaway keys on a testnet only.
 
 ## Requirements
 

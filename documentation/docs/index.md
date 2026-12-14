@@ -2,11 +2,14 @@
 
 **Policy-enforcing trust boundary for PoS validators.**
 
-Nklave is a signing security layer that makes slashable signing impossible by construction. It sits between validator clients (Lighthouse, Teku, Prysm, Lodestar) and signing keys, enforcing slashing-prevention rules before any signature is produced — backed by an append-only signed-message log with cryptographic checkpoints.
+nklave is an experimental, Web3Signer-style remote signer written in Rust. It sits between validator clients and signing keys and refuses slashable signing requests before a key is used, and it writes every decision to a hash-chained log.
+
+!!! warning "Experimental, unaudited"
+    Do not use nklave with mainnet keys. It currently signs the `signingRoot` supplied by the client without recomputing it from the request ([#1](https://github.com/cryptuon/nklave/issues/1)), so it protects against honest mistakes but not against a malicious validator client. Parts of this site describe planned features and are being rewritten to match the code ([#9](https://github.com/cryptuon/nklave/issues/9)).
 
 ## What problem does nklave solve?
 
-Stake-slashing incidents on Ethereum, Cosmos, and Solana have repeatedly cost validators six- and seven-figure penalties. Most of them weren't malicious — they were operational mistakes: double-signing during a key rotation, accidental restarts loading old EthDB state, two clients pointing at the same key. Nklave makes the entire class of mistakes impossible: even if your validator client tries to double-sign, the request is refused at the trust boundary.
+Most slashings are operational mistakes rather than attacks: two machines running the same keys during a migration, a restored database that forgot recent signatures, a key rotation that went wrong. A signer that keeps its own signing history and refuses conflicting requests catches these, even when the validator client asks for the conflicting signature.
 
 ## Architecture at a glance
 
@@ -27,13 +30,14 @@ Validator client ─┐                                       ┌─ Signing key
                        └──────────────────────┘
 ```
 
-## Why nklave
+## What nklave does today
 
-- **Slashing-proof by construction.** The policy engine refuses any signature that would trigger a slashing condition (double-vote, surround-vote, double-block-proposal), evaluated in <500µs.
-- **Supports every major signing scheme.** BLS12-381 for Ethereum 2, Ed25519 for Cosmos/Solana, secp256k1 for legacy validators. One trust boundary, all networks.
-- **Drop-in for existing clients.** Speaks Web3Signer's HTTP signing protocol. Lighthouse, Teku, Prysm, and Lodestar all work out of the box.
-- **Append-only auditable log.** Every signature request and outcome lands in a tamper-evident log with cryptographic checkpoints — investigate after the fact.
-- **Hardware-key ready.** Plug HSMs (Ledger, YubiHSM, AWS CloudHSM) for the key custody layer; nklave still enforces policy in front.
+- **Ethereum slashing rules.** Refuses double proposals, double votes and surround votes, and requests below the lowest signed slot or epoch (EIP-3076 low watermarks).
+- **Web3Signer-style HTTP API.** `/api/v1/eth2/sign/:pubkey` for the pre-Electra request types. End-to-end tests against current Lighthouse, Teku, Prysm and Lodestar releases have not been done yet.
+- **Decision log and checkpoints.** Hash-chained log and periodic checkpoints that detect rollback of the state files on the same host.
+- **EIP-3076 import and export** for migrating from another signer.
+
+Planned or in progress: signing-root verification, Glamsterdam signing types, high availability, KMS/HSM key providers, and a CometBFT remote signer. See the [README](https://github.com/cryptuon/nklave#in-progress-or-planned) for the current list.
 
 ## Start here
 
