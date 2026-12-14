@@ -140,6 +140,15 @@ cargo test --workspace
 cargo bench -p nklave-core     # BLS sign/keygen micro-benchmarks
 ```
 
+## Contributors
+
+Thanks to everyone who has contributed. Pick an issue labelled [`good first issue`](https://github.com/cryptuon/nklave/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+or browse the [roadmap board](https://github.com/orgs/cryptuon/projects/1) to join them.
+
+[![Contributors](https://contrib.rocks/image?repo=cryptuon/nklave)](https://github.com/cryptuon/nklave/graphs/contributors)
+
+See the [org-wide contributors wall](https://github.com/cryptuon/.github/blob/main/CONTRIBUTORS.md).
+
 ## License
 
 MIT License - [Cryptuon Research](https://www.cryptuon.com) · [contact@cryptuon.com](mailto:contact@cryptuon.com)
