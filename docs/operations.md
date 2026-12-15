@@ -2,6 +2,10 @@
 
 This document covers observability, auditing, and operational controls.
 
+For backing up and restoring signer state, and for migrating a validator to or
+from nklave without signing below the last watermark, follow
+[backup-restore.md](backup-restore.md).
+
 ## Metrics
 
 Recommended metrics include:
@@ -48,6 +52,9 @@ If the enclave refuses signing due to state integrity issues, identify the failu
 2. Identify gap in sequence numbers from log analysis.
 3. Attempt recovery from backup logs or replicated passive node.
 4. If recovery fails, restore from last checkpoint preserving monotonicity.
+5. Follow the restore procedure in [backup-restore.md](backup-restore.md). If the
+   backup is older than the last signed duty, import an EIP-3076 interchange
+   from the newest source first; never sign below the last watermark.
 
 **Reordered log** (hash mismatch):
 1. Freeze signing immediately.

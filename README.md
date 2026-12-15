@@ -128,7 +128,7 @@ Without `NKLAVE_API_TOKENS` or an `[auth]` / `[api.auth]` section, the API is un
 ## Documentation
 
 - User docs: [docs.cryptuon.com/nklave](https://docs.cryptuon.com/nklave/) (being rewritten to match the code, [#9](https://github.com/cryptuon/nklave/issues/9))
-- Engineering docs in this repo: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [slashing policy](docs/slashing-policy.md), [state integrity](docs/state-integrity.md), [deployment](docs/deployment.md)
+- Engineering docs in this repo: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [slashing policy](docs/slashing-policy.md), [state integrity](docs/state-integrity.md), [deployment](docs/deployment.md), [backup and restore runbook](docs/backup-restore.md)
 - [ROADMAP.md](ROADMAP.md): vision, milestones and the path to a production pilot
 
 ## Contributing
