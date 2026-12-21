@@ -68,6 +68,12 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 - CometBFT remote-signer compatibility
 - Docs that match the code (#9)
 
+## Releasing
+
+1. Move the `## [Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) into a new `## [X.Y.Z] - YYYY-MM-DD` section, bump `version` in the root `Cargo.toml`, and update the links at the bottom.
+2. Tag the release commit `vX.Y.Z` and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+3. The `Release` workflow creates the GitHub Release with that changelog section as its notes. It fails if the section is missing. Publishing to crates.io stays a manual step.
+
 ## Code of conduct
 
 - Be respectful and constructive.
@@ -84,4 +90,4 @@ Ask in [Discussions Q&A](https://github.com/cryptuon/nklave/discussions/categori
 - Architecture or design decisions
 - Whether a feature is planned
 
-Reaching the maintainers privately: **contact@cryptuon.com**. Security reports go through [SECURITY.md](SECURITY.md), not public issues.
+Reaching the maintainers privately: **contact@cryptuon.com**. Security findings go in public issues with the `security` label by default; see [SECURITY.md](SECURITY.md) for when to report privately instead.
