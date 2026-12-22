@@ -109,6 +109,7 @@ async fn test_full_signing_flow_attestation() {
     });
 
     let response = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -121,6 +122,25 @@ async fn test_full_signing_flow_attestation() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
+
+    let response = app
+        .oneshot(Request::get("/admin/state").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let state: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let history = &state["validators"][pubkey_hex(&pubkey)]["attestation_history"];
+    let mut root = [0u8; 32];
+    root[31] = 1;
+    assert_eq!(
+        history["signed_attestations"],
+        serde_json::json!([{
+            "source_epoch": 10, "target_epoch": 11, "signing_root": root
+        }])
+    );
 }
 
 #[tokio::test]

@@ -287,21 +287,86 @@ impl ValidatorState {
     }
 }
 
+// JSON cannot represent tuple map keys. Older checkpoints could only write
+// these maps when empty, so accept {} but reject any nonempty legacy object.
+fn history_entries<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged, deny_unknown_fields)]
+    enum Entries<T> {
+        List(Vec<T>),
+        LegacyEmpty {},
+    }
+
+    match Entries::deserialize(deserializer)? {
+        Entries::List(entries) => Ok(entries),
+        Entries::LegacyEmpty {} => Ok(Vec::new()),
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SignedAttestation {
+    source_epoch: u64,
+    target_epoch: u64,
+    signing_root: [u8; 32],
+}
+
+fn serialize_attestations<S: Serializer>(
+    attestations: &BTreeMap<(u64, u64), [u8; 32]>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(attestations.iter().map(
+        |(&(source_epoch, target_epoch), &signing_root)| SignedAttestation {
+            source_epoch,
+            target_epoch,
+            signing_root,
+        },
+    ))
+}
+
+impl<'de> Deserialize<'de> for AttestationHistory {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct History {
+            #[serde(deserialize_with = "history_entries")]
+            signed_attestations: Vec<SignedAttestation>,
+        }
+
+        let mut history = Self::new();
+        for entry in History::deserialize(deserializer)?.signed_attestations {
+            if history
+                .get_signing_root(entry.source_epoch, entry.target_epoch)
+                .is_some()
+            {
+                return Err(serde::de::Error::custom("duplicate attestation epochs"));
+            }
+            history.record(entry.source_epoch, entry.target_epoch, entry.signing_root);
+        }
+        Ok(history)
+    }
+}
+
 /// History of signed attestations for surround vote detection
 ///
 /// Uses min-span and max-span data structures for efficient detection
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct AttestationHistory {
     /// Map of (source_epoch, target_epoch) -> signing_root
     /// Used for double vote detection and idempotent re-signing
+    #[serde(serialize_with = "serialize_attestations")]
     signed_attestations: BTreeMap<(u64, u64), [u8; 32]>,
 
     /// For each source epoch, track the minimum target epoch seen
     /// Used to detect if a new attestation surrounds an existing one
+    #[serde(skip)]
     min_target_by_source: BTreeMap<u64, u64>,
 
     /// For each source epoch, track the maximum target epoch seen
     /// Used to detect if a new attestation is surrounded by an existing one
+    #[serde(skip)]
     max_target_by_source: BTreeMap<u64, u64>,
 }
 
@@ -404,6 +469,22 @@ pub struct CosmosSignedVote {
     pub signed_at: u64,
 }
 
+type SignedVotes = BTreeMap<(i64, i32, CosmosSignedMsgType), CosmosSignedVote>;
+
+fn serialize_votes<S: Serializer>(votes: &SignedVotes, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(votes)
+}
+
+fn deserialize_votes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SignedVotes, D::Error> {
+    let mut votes = SignedVotes::new();
+    for (key, vote) in history_entries(deserializer)? {
+        if votes.insert(key, vote).is_some() {
+            return Err(serde::de::Error::custom("duplicate Cosmos vote key"));
+        }
+    }
+    Ok(votes)
+}
+
 /// Cosmos/CometBFT-specific validator state
 ///
 /// Tracks signed votes to prevent double-signing at the same (height, round, type).
@@ -414,7 +495,11 @@ pub struct CosmosState {
 
     /// Map of (height, round, type) -> signed vote info
     /// Only stores the signature for each (height, round, type) combination
-    signed_votes: BTreeMap<(i64, i32, CosmosSignedMsgType), CosmosSignedVote>,
+    #[serde(
+        serialize_with = "serialize_votes",
+        deserialize_with = "deserialize_votes"
+    )]
+    signed_votes: SignedVotes,
 
     /// Highest height we've signed at
     pub highest_height: i64,
@@ -636,6 +721,49 @@ mod tests {
         let mut root = [0u8; 32];
         root[0] = val;
         root
+    }
+
+    #[test]
+    fn legacy_empty_histories_load() {
+        let state: ValidatorState = serde_json::from_value(serde_json::json!({
+            "pubkey": hex::encode([1; 48]),
+            "block_signing_roots": {"7": ([2u8; 32])},
+            "attestation_history": {
+                "signed_attestations": {},
+                "min_target_by_source": {},
+                "max_target_by_source": {}
+            }
+        }))
+        .unwrap();
+        assert_eq!(state.get_block_signing_root(7), Some(&[2; 32]));
+        assert_eq!(state.attestation_history.iter().count(), 0);
+
+        let cosmos: CosmosState =
+            serde_json::from_str(r#"{"signed_votes":{},"highest_height":0}"#).unwrap();
+        assert!(cosmos.is_empty());
+    }
+
+    #[test]
+    fn ambiguous_histories_are_rejected() {
+        let mut history = AttestationHistory::new();
+        history.record(5, 10, [1; 32]);
+        let mut value = serde_json::to_value(history).unwrap();
+        assert!(value.get("min_target_by_source").is_none());
+        assert!(value.get("max_target_by_source").is_none());
+        let entries = value["signed_attestations"].as_array_mut().unwrap();
+        entries.push(entries[0].clone());
+        assert!(serde_json::from_value::<AttestationHistory>(value).is_err());
+        assert!(
+            serde_json::from_str::<AttestationHistory>(r#"{"signed_attestations":{"bad":1}}"#)
+                .is_err()
+        );
+
+        let mut cosmos = CosmosState::new();
+        cosmos.record_vote(42, 1, CosmosSignedMsgType::Prevote, None);
+        let mut value = serde_json::to_value(cosmos).unwrap();
+        let entries = value["signed_votes"].as_array_mut().unwrap();
+        entries.push(entries[0].clone());
+        assert!(serde_json::from_value::<CosmosState>(value).is_err());
     }
 
     #[test]
