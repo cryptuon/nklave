@@ -1,0 +1,49 @@
+{
+  "title": "nklave: refusing a slashable block proposal",
+  "_setup": [
+    "Not part of the recording. Build with: CARGO_TARGET_DIR=/tmp/nklave-target cargo build -p nklave-server --bins, put the three binaries on PATH, and run in an empty /tmp/nklave-demo:",
+    "generate-test-keys --count 1 --output ./keys --password testpassword",
+    "write lighthouse_export.json: EIP-3076 v5, zero genesis_validators_root, that key with signed_blocks [{slot 100, signing_root 0x11..11}], no attestations (nklave#20)",
+    "write block-slot100.json and block-slot101.json: Web3Signer BLOCK_V2 requests (zero roots, signingRoot 0x22..22 and 0x33..33)"
+  ],
+  "cwd": "/tmp/nklave-demo",
+  "env": {
+    "PATH": "/tmp/nklave-demo/bin:/usr/local/bin:/usr/bin:/bin"
+  },
+  "steps": [
+    {
+      "cmd": "# This key's EIP-3076 history (exported from another client) says it already proposed slot 100"
+    },
+    {
+      "cmd": "slashing-protection import -i lighthouse_export.json -d data",
+      "max_lines": 8
+    },
+    {
+      "cmd": "# Start nklave with the throwaway test key"
+    },
+    {
+      "cmd": "(NKLAVE_KEYS_DIR=./keys NKLAVE_DATA_DIR=./data NKLAVE_KEYSTORE_PASSWORD=testpassword nklave > nklave.log 2>&1 &); sleep 3",
+      "show": "NKLAVE_KEYS_DIR=./keys NKLAVE_DATA_DIR=./data NKLAVE_KEYSTORE_PASSWORD=testpassword nklave &"
+    },
+    {
+      "cmd": "curl -s localhost:9000/upcheck",
+      "max_lines": 2
+    },
+    {
+      "cmd": "# A different block for slot 100 would be a double proposal: refused, the key is never used"
+    },
+    {
+      "cmd": "curl -s -w ' HTTP %{http_code}\\n' -H 'content-type: application/json' --data @block-slot100.json localhost:9000/api/v1/eth2/sign/$(jq -r '.data[0].pubkey' lighthouse_export.json)",
+      "show": "curl -s -w ' HTTP %{http_code}\\n' --json @block-slot100.json localhost:9000/api/v1/eth2/sign/$PUBKEY",
+      "max_lines": 2
+    },
+    {
+      "cmd": "# Slot 101 is new, so nklave signs it"
+    },
+    {
+      "cmd": "curl -s -w ' HTTP %{http_code}\\n' -H 'content-type: application/json' --data @block-slot101.json localhost:9000/api/v1/eth2/sign/$(jq -r '.data[0].pubkey' lighthouse_export.json)",
+      "show": "curl -s -w ' HTTP %{http_code}\\n' --json @block-slot101.json localhost:9000/api/v1/eth2/sign/$PUBKEY",
+      "max_lines": 3
+    }
+  ]
+}
