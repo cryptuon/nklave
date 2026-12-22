@@ -2,6 +2,7 @@
 //!
 //! Supports import/export of slashing protection data for validator migration
 
+use nklave_core::policy::types::ChainType;
 use nklave_core::state::validator::ValidatorState;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -59,6 +60,7 @@ impl Eip3076Interchange {
     ) -> Self {
         let data = validators
             .iter()
+            .filter(|v| v.chain_type() == ChainType::Ethereum)
             .map(|v| {
                 let pubkey = format!("0x{}", hex::encode(v.pubkey));
 
@@ -118,6 +120,19 @@ impl Eip3076Interchange {
     /// Parse the genesis validators root
     pub fn genesis_validators_root(&self) -> Result<[u8; 32], Eip3076Error> {
         parse_hex_bytes(&self.metadata.genesis_validators_root)
+    }
+
+    /// Validate the format and return the decoded root if it matches the known chain.
+    pub fn validate(&self, expected_gvr: Option<[u8; 32]>) -> Result<[u8; 32], Eip3076Error> {
+        let version = &self.metadata.interchange_format_version;
+        if version != Self::VERSION {
+            return Err(Eip3076Error::UnsupportedVersion(version.clone()));
+        }
+        let root = self.genesis_validators_root()?;
+        if expected_gvr.is_some_and(|expected| expected != root) {
+            return Err(Eip3076Error::GenesisRootMismatch);
+        }
+        Ok(root)
     }
 
     /// Apply this interchange data to validator states
@@ -204,6 +219,12 @@ pub enum Eip3076Error {
     #[error("Serialization error: {0}")]
     Serialize(String),
 
+    #[error(
+        "Unsupported interchange format version {0:?}, expected {}",
+        Eip3076Interchange::VERSION
+    )]
+    UnsupportedVersion(String),
+
     #[error("Genesis validators root mismatch")]
     GenesisRootMismatch,
 }
@@ -213,6 +234,18 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use tempfile::TempDir;
+
+    #[test]
+    fn export_excludes_cosmos_validators() {
+        let ethereum = ValidatorState::new([1; 48]);
+        let cosmos = ValidatorState::new_cosmos([2; 32]);
+        let file = Eip3076Interchange::from_validators([0; 32], &[&cosmos, &ethereum]);
+        assert_eq!(file.data.len(), 1);
+        assert_eq!(
+            file.data[0].pubkey,
+            format!("0x{}", hex::encode(ethereum.pubkey))
+        );
+    }
 
     #[test]
     fn test_eip3076_roundtrip() {

@@ -86,27 +86,24 @@ fn cmd_import(args: &[String]) -> Result<()> {
     let interchange = Eip3076Interchange::import(&input_path)
         .with_context(|| format!("Failed to load EIP-3076 file: {}", input_path.display()))?;
 
-    let genesis_root = interchange
-        .genesis_validators_root()
-        .context("Failed to parse genesis validators root")?;
-
-    println!("Genesis validators root: 0x{}", hex::encode(genesis_root));
-    println!("Number of validators in file: {}", interchange.data.len());
-
     // Load existing checkpoint or start fresh
     let checkpoint_path = data_dir.join("checkpoint.json");
-    let mut validators = if checkpoint_path.exists() {
+    let (mut validators, expected_root) = if checkpoint_path.try_exists()? {
         let checkpoint = Checkpoint::load(&checkpoint_path)
             .with_context(|| "Failed to load existing checkpoint")?;
         println!(
             "Loaded existing checkpoint with {} validators",
             checkpoint.validators.len()
         );
-        checkpoint.validators
+        (checkpoint.validators, checkpoint.genesis_validators_root)
     } else {
         println!("No existing checkpoint found, starting fresh");
-        HashMap::new()
+        (HashMap::new(), None)
     };
+
+    let genesis_root = interchange.validate(expected_root)?;
+    println!("Genesis validators root: 0x{}", hex::encode(genesis_root));
+    println!("Number of validators in file: {}", interchange.data.len());
 
     // Apply the interchange data
     interchange
@@ -210,4 +207,69 @@ fn cmd_export(args: &[String]) -> Result<()> {
     println!("  Signed attestations: {}", total_attestations);
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nklave_core::policy::types::{PolicyDecision, SigningType};
+    use nklave_core::state::{integrity::StateIntegrity, validator::ValidatorState};
+    use nklave_core::SigningService;
+    use tempfile::TempDir;
+
+    fn import(dir: &TempDir, interchange: &Eip3076Interchange) -> Result<()> {
+        let input = dir.path().join("input.json");
+        interchange.export(&input)?;
+        cmd_import(&[
+            "-i".into(),
+            input.display().to_string(),
+            "-d".into(),
+            dir.path().display().to_string(),
+        ])
+    }
+
+    #[test]
+    fn mismatched_root_leaves_checkpoint_untouched() {
+        let dir = TempDir::new().unwrap();
+        import(&dir, &Eip3076Interchange::from_validators([1; 32], &[])).unwrap();
+        let path = dir.path().join("checkpoint.json");
+        let before = std::fs::read(&path).unwrap();
+        let err = import(&dir, &Eip3076Interchange::from_validators([2; 32], &[])).unwrap_err();
+        assert!(err.to_string().contains("Genesis validators root mismatch"));
+        assert_eq!(std::fs::read(path).unwrap(), before);
+    }
+
+    #[test]
+    fn unsupported_version_creates_no_checkpoint() {
+        let dir = TempDir::new().unwrap();
+        let mut file = Eip3076Interchange::from_validators([1; 32], &[]);
+        file.metadata.interchange_format_version = "6".into();
+        let err = import(&dir, &file).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("Unsupported interchange format version"));
+        assert!(!dir.path().join("checkpoint.json").exists());
+    }
+
+    #[test]
+    fn imported_checkpoint_accepts_first_decision_on_restart() {
+        let dir = TempDir::new().unwrap();
+        let mut validator = ValidatorState::new([3; 48]);
+        validator.record_block_signing(10, [4; 32]);
+        let file = Eip3076Interchange::from_validators([1; 32], &[&validator]);
+        import(&dir, &file).unwrap();
+        import(&dir, &file).unwrap();
+
+        let checkpoint = Checkpoint::load(dir.path().join("checkpoint.json")).unwrap();
+        let integrity = checkpoint.restore_integrity();
+        assert_eq!(integrity.genesis_validators_root, Some([1; 32]));
+        let service = SigningService::with_state(vec![], checkpoint.validators, integrity);
+        let first = StateIntegrity::new().prepare_record(
+            validator.pubkey,
+            SigningType::BlockProposal,
+            PolicyDecision::Allow,
+            [5; 32],
+        );
+        assert_eq!(service.replay_records(vec![first]).unwrap(), 1);
+    }
 }

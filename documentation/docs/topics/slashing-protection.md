@@ -35,15 +35,13 @@ For each signing request, nklave evaluates the proposed signature against these 
 
 ## Migration from existing slashing protection
 
-Most validator clients support the [EIP-3076 interchange format](https://eips.ethereum.org/EIPS/eip-3076) for exporting their slashing-protection DB. Nklave imports it directly:
+Most validator clients support the [EIP-3076 interchange format](https://eips.ethereum.org/EIPS/eip-3076) for exporting their slashing-protection DB. Import a version `"5"` file with the standalone CLI.
 
 ```bash
-nklave import \
-  --interchange-file ./slashing-protection.json \
-  --keystore-dir ./keystores
+slashing-protection import --input ./slashing-protection.json --data-dir ./data
 ```
 
-The import sets the four attestation bound columns and the two proposal bound columns per pubkey to whatever your previous client recorded, so nklave will refuse to sign any duplicate from before the switch.
+If the checkpoint already records a `genesis_validators_root`, the file must match it. An unsupported version or mismatched root leaves the checkpoint unchanged. If no root is recorded, the import sets it from the file. Exports include only Ethereum validators.
 
 ## Rule extensions
 
