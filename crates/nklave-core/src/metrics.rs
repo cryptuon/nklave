@@ -23,6 +23,8 @@ pub mod names {
     pub const STATE_SEQUENCE: &str = "nklave_state_sequence";
 
     // Operational metrics
+    pub const DECISION_LOG_APPEND_FAILURES_TOTAL: &str =
+        "nklave_decision_log_append_failures_total";
     pub const STARTUP_TIMESTAMP_SECONDS: &str = "nklave_startup_timestamp_seconds";
     pub const UPTIME_SECONDS: &str = "nklave_uptime_seconds";
     pub const CHECKPOINT_AGE_SECONDS: &str = "nklave_checkpoint_age_seconds";
@@ -39,6 +41,11 @@ pub mod names {
     // Replication metrics
     pub const REPLICATION_LAG_SEQUENCES: &str = "nklave_replication_lag_sequences";
     pub const NODE_ROLE: &str = "nklave_node_role";
+}
+
+/// Record a failed decision log append.
+pub fn record_decision_log_append_failure() {
+    counter!(names::DECISION_LOG_APPEND_FAILURES_TOTAL).increment(1);
 }
 
 /// Record a successful signing request
