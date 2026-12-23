@@ -74,7 +74,7 @@ pub struct AppState {
     pub keystore_password: Option<String>,
 
     /// Optional decision log for audit trail
-    pub decision_log: Option<Mutex<DecisionLog>>,
+    pub decision_log: Option<Arc<Mutex<DecisionLog>>>,
 
     /// Path to checkpoint file
     pub checkpoint_path: Option<PathBuf>,
@@ -135,11 +135,20 @@ impl AppState {
         decision_log: DecisionLog,
         checkpoint_path: PathBuf,
     ) -> Self {
+        let decision_log = Arc::new(Mutex::new(decision_log));
+        let writer = decision_log.clone();
+        signing_service.set_decision_sink(move |record| {
+            writer
+                .lock()
+                .map_err(|e| e.to_string())?
+                .append(record)
+                .map_err(|e| e.to_string())
+        });
         Self {
             signing_service,
             keys_dir: Some(keys_dir),
             keystore_password: Some(keystore_password),
-            decision_log: Some(Mutex::new(decision_log)),
+            decision_log: Some(decision_log),
             checkpoint_path: Some(checkpoint_path),
             checkpoint_interval: DEFAULT_CHECKPOINT_INTERVAL,
             decisions_since_checkpoint: AtomicU64::new(0),
@@ -169,18 +178,7 @@ impl AppState {
         self.start_time.elapsed().as_secs()
     }
 
-    /// Record a signing decision to the log and potentially save a checkpoint
-    fn log_decision(&self, result: &SigningResult) {
-        // Append to decision log
-        if let Some(log_mutex) = &self.decision_log {
-            if let Ok(mut log) = log_mutex.lock() {
-                if let Err(e) = log.append(&result.decision_record) {
-                    tracing::error!(error = %e, "Failed to append to decision log");
-                    return;
-                }
-            }
-        }
-
+    fn maybe_checkpoint(&self) {
         // Check if we need to save a checkpoint
         let count = self
             .decisions_since_checkpoint
@@ -430,7 +428,11 @@ async fn health(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
     };
 
     // Check decision log
-    let decision_log = if state.decision_log.is_some() {
+    let decision_log = if state.signing_service.decision_log_failed() {
+        CheckResult::Fail {
+            message: "Decision log append failed".to_string(),
+        }
+    } else if state.decision_log.is_some() {
         CheckResult::Pass
     } else {
         CheckResult::Warn {
@@ -666,6 +668,14 @@ async fn sign(
     // Parse signing root
     let signing_root = parse_hash(request.signing_root())?;
 
+    // Refusals also consume a sequence and are persisted before returning.
+    let on_error = |err| {
+        if matches!(err, SigningServiceError::SlashingProtection(_)) {
+            state.maybe_checkpoint();
+        }
+        ApiError::from(err)
+    };
+
     // Perform the signing based on request type
     let signing_result: SigningResult =
         match &request {
@@ -690,7 +700,7 @@ async fn sign(
                 state
                     .signing_service
                     .sign_attestation(&pubkey, source_epoch, target_epoch, signing_root)
-                    .map_err(ApiError::from)?
+                    .map_err(on_error)?
             }
 
             SigningRequest::BlockV2 { beacon_block, .. } => {
@@ -703,7 +713,7 @@ async fn sign(
                 state
                     .signing_service
                     .sign_block_proposal(&pubkey, slot, signing_root)
-                    .map_err(ApiError::from)?
+                    .map_err(on_error)?
             }
 
             // For other types, use generic signing (no slashing protection needed)
@@ -756,8 +766,7 @@ async fn sign(
                 .map_err(ApiError::from)?,
         };
 
-    // Log the decision
-    state.log_decision(&signing_result);
+    state.maybe_checkpoint();
 
     tracing::info!(
         validator = %identifier,

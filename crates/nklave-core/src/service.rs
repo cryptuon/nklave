@@ -9,9 +9,12 @@ use crate::policy::types::{PolicyDecision, RefusalCode, SigningType};
 use crate::state::integrity::{DecisionRecord, IntegrityError, SigningContext, StateIntegrity};
 use crate::state::validator::ValidatorState;
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
 use thiserror::Error;
+
+type DecisionSink = dyn Fn(&DecisionRecord) -> Result<(), String> + Send + Sync;
 
 /// The signing service that coordinates all signing operations
 pub struct SigningService {
@@ -23,6 +26,9 @@ pub struct SigningService {
 
     /// State integrity tracker
     integrity: RwLock<StateIntegrity>,
+
+    decision_sink: OnceLock<Box<DecisionSink>>,
+    log_failed: AtomicBool,
 
     /// Ethereum slashing policy
     policy: EthereumPolicy,
@@ -46,6 +52,8 @@ impl SigningService {
             keypairs: RwLock::new(keypair_map),
             validators: RwLock::new(HashMap::new()),
             integrity: RwLock::new(StateIntegrity::new()),
+            decision_sink: OnceLock::new(),
+            log_failed: AtomicBool::new(false),
             policy: EthereumPolicy::new(),
             genesis_validators_root: RwLock::new(None),
         }
@@ -71,9 +79,56 @@ impl SigningService {
             keypairs: RwLock::new(keypair_map),
             validators: RwLock::new(validators),
             integrity: RwLock::new(integrity),
+            decision_sink: OnceLock::new(),
+            log_failed: AtomicBool::new(false),
             policy: EthereumPolicy::new(),
             genesis_validators_root: RwLock::new(genesis_root),
         }
+    }
+
+    /// Install the log writer once before serving requests. It runs under the
+    /// integrity write lock and must not call back into the service.
+    pub fn set_decision_sink(
+        &self,
+        sink: impl Fn(&DecisionRecord) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        assert!(
+            self.decision_sink.set(Box::new(sink)).is_ok(),
+            "decision sink already configured"
+        );
+    }
+
+    pub fn decision_log_failed(&self) -> bool {
+        self.log_failed.load(Ordering::Relaxed)
+    }
+
+    fn check_decision_log(&self) -> Result<(), SigningServiceError> {
+        if self.decision_log_failed() {
+            return Err(SigningServiceError::DecisionLog);
+        }
+        Ok(())
+    }
+
+    fn record_decision(
+        &self,
+        integrity: &mut StateIntegrity,
+        record: &DecisionRecord,
+    ) -> Result<(), SigningServiceError> {
+        // Another request may have failed while this one was signing.
+        self.check_decision_log()?;
+        let mut next = integrity.clone();
+        next.record_decision(record)?;
+        if let Some(append) = self.decision_sink.get() {
+            if let Err(error) = append(record) {
+                // A partial write may have left the log unsafe to append to.
+                self.log_failed.store(true, Ordering::Relaxed);
+                metrics::record_decision_log_append_failure();
+                tracing::error!(%error, "Failed to append to decision log");
+                return Err(SigningServiceError::DecisionLog);
+            }
+        }
+        *integrity = next;
+        Ok(())
     }
 
     /// Get all public keys managed by this service
@@ -147,6 +202,7 @@ impl SigningService {
         slot: u64,
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
+        self.check_decision_log()?;
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
@@ -174,9 +230,6 @@ impl SigningService {
                 // Sign the message
                 let signature = keypair.sign(&signing_root);
 
-                // Record the signing
-                state.record_block_signing(slot, signing_root);
-
                 // Record decision in integrity tracker with signing context
                 let mut integrity = self.integrity.write().unwrap();
                 let record = integrity.prepare_record_with_context(
@@ -186,9 +239,8 @@ impl SigningService {
                     signing_root,
                     SigningContext::BlockProposal { slot },
                 );
-                integrity
-                    .record_decision(&record)
-                    .map_err(SigningServiceError::Integrity)?;
+                self.record_decision(&mut integrity, &record)?;
+                state.record_block_signing(slot, signing_root);
 
                 // Record metrics
                 let elapsed = start.elapsed().as_secs_f64();
@@ -213,9 +265,7 @@ impl SigningService {
                     signing_root,
                     SigningContext::BlockProposal { slot },
                 );
-                integrity
-                    .record_decision(&record)
-                    .map_err(SigningServiceError::Integrity)?;
+                self.record_decision(&mut integrity, &record)?;
 
                 // Record metrics
                 let elapsed = start.elapsed().as_secs_f64();
@@ -241,6 +291,7 @@ impl SigningService {
         target_epoch: u64,
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
+        self.check_decision_log()?;
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
@@ -270,9 +321,6 @@ impl SigningService {
                 // Sign the message
                 let signature = keypair.sign(&signing_root);
 
-                // Record the signing
-                state.record_attestation_signing(source_epoch, target_epoch, signing_root);
-
                 // Record decision in integrity tracker with signing context
                 let mut integrity = self.integrity.write().unwrap();
                 let record = integrity.prepare_record_with_context(
@@ -285,9 +333,8 @@ impl SigningService {
                         target_epoch,
                     },
                 );
-                integrity
-                    .record_decision(&record)
-                    .map_err(SigningServiceError::Integrity)?;
+                self.record_decision(&mut integrity, &record)?;
+                state.record_attestation_signing(source_epoch, target_epoch, signing_root);
 
                 // Record metrics
                 let elapsed = start.elapsed().as_secs_f64();
@@ -315,9 +362,7 @@ impl SigningService {
                         target_epoch,
                     },
                 );
-                integrity
-                    .record_decision(&record)
-                    .map_err(SigningServiceError::Integrity)?;
+                self.record_decision(&mut integrity, &record)?;
 
                 // Record metrics
                 let elapsed = start.elapsed().as_secs_f64();
@@ -338,6 +383,7 @@ impl SigningService {
         signing_type: SigningType,
         signing_root: [u8; 32],
     ) -> Result<SigningResult, SigningServiceError> {
+        self.check_decision_log()?;
         let start = Instant::now();
         let validator_hex = format!(
             "0x{}...{}",
@@ -364,9 +410,7 @@ impl SigningService {
             signing_root,
             SigningContext::Other,
         );
-        integrity
-            .record_decision(&record)
-            .map_err(SigningServiceError::Integrity)?;
+        self.record_decision(&mut integrity, &record)?;
 
         // Record metrics
         let elapsed = start.elapsed().as_secs_f64();
@@ -556,6 +600,9 @@ pub enum SigningServiceError {
 
     #[error("Slashing protection: {0}")]
     SlashingProtection(RefusalCode),
+
+    #[error("Decision log unavailable")]
+    DecisionLog,
 
     #[error("Integrity error: {0}")]
     Integrity(#[from] IntegrityError),

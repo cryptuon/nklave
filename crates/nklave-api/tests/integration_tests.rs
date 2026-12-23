@@ -596,5 +596,97 @@ async fn test_crash_recovery_with_checkpoint() {
 
         // Rejected - double proposal at slot 100
         assert_eq!(response.status(), StatusCode::PRECONDITION_FAILED);
+        let records = DecisionLog::open(&log_path).unwrap().replay().unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(matches!(
+            records[1].decision,
+            nklave_core::PolicyDecision::Refuse(_)
+        ));
     }
+}
+
+fn logged_state(dir: &TempDir, service: SigningService) -> Arc<AppState> {
+    Arc::new(AppState::with_full_config(
+        Arc::new(service),
+        dir.path().to_owned(),
+        String::new(),
+        DecisionLog::open(dir.path().join("decisions.log")).unwrap(),
+        dir.path().join("checkpoint"),
+    ))
+}
+
+fn randao_request(pubkey: &str) -> Request<Body> {
+    let body = serde_json::json!({
+        "type": "RANDAO_REVEAL",
+        "fork_info": {
+            "fork": {"previous_version":"0x00000000","current_version":"0x01000000","epoch":"0"},
+            "genesis_validators_root": format!("0x{:064x}", 0)
+        },
+        "signingRoot": format!("0x{:064x}", 1),
+        "randao_reveal": {"epoch":"100"}
+    });
+    Request::post(format!("/api/v1/eth2/sign/{pubkey}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_signing_preserves_log_order() {
+    const N: u64 = 300;
+    let dir = TempDir::new().unwrap();
+    let keys = (0..N).map(|_| BlsKeypair::generate()).collect();
+    let state = logged_state(&dir, SigningService::new(keys));
+    let app = create_router(state.clone());
+    let mut tasks = tokio::task::JoinSet::new();
+    for key in state.signing_service.public_keys_hex() {
+        tasks.spawn(app.clone().oneshot(randao_request(&key)));
+    }
+    while let Some(response) = tasks.join_next().await {
+        assert_eq!(response.unwrap().unwrap().status(), StatusCode::OK);
+    }
+    let log = DecisionLog::open(dir.path().join("decisions.log")).unwrap();
+    let records = log.replay().unwrap();
+    assert!(
+        records.iter().map(|r| r.sequence).eq(1..=N),
+        "logged {} of {N}",
+        records.len()
+    );
+}
+
+#[tokio::test]
+async fn failed_append_withholds_signature_and_fails_health() {
+    let dir = TempDir::new().unwrap();
+    let key = BlsKeypair::generate();
+    let pubkey = key.public_key_bytes();
+    let service = SigningService::new(vec![key]);
+    // Start the service one decision ahead of the empty log.
+    service
+        .sign_generic(&pubkey, nklave_core::SigningType::RandaoReveal, [1; 32])
+        .unwrap();
+    let app = create_router(logged_state(&dir, service));
+    let response = app
+        .clone()
+        .oneshot(randao_request(&pubkey_hex(&pubkey)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert!(serde_json::from_slice::<serde_json::Value>(&body)
+        .unwrap()
+        .get("signature")
+        .is_none());
+
+    let health = app
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = axum::body::to_bytes(health.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let health: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(health["status"], "Unhealthy");
+    assert!(health["checks"]["decision_log"]["Fail"].is_object());
 }

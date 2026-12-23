@@ -74,6 +74,7 @@ impl From<SigningServiceError> for ApiError {
                     hex::encode(actual)
                 ))
             }
+            SigningServiceError::DecisionLog => ApiError::Internal(err.to_string()),
             SigningServiceError::Integrity(e) => {
                 ApiError::Internal(format!("State integrity error: {}", e))
             }
