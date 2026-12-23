@@ -8,7 +8,7 @@ use nklave_api::{
     create_router_with_ui, create_router_with_ui_and_auth, ApiConfig, AppState,
     AuthConfig as ApiAuthConfig, AuthMode, FullApiConfig,
 };
-use nklave_core::{load_keystores_from_dir, metrics as core_metrics, SigningService};
+use nklave_core::{load_keystores_from_dir, metrics as core_metrics, BlsKeypair, SigningService};
 use nklave_storage::{
     Checkpoint, CheckpointProvider, CheckpointScheduler, CheckpointSchedulerHandle, DecisionLog,
     SchedulerConfig,
@@ -34,6 +34,48 @@ impl CheckpointProvider for SigningServiceCheckpointProvider {
     fn validator_states(&self) -> HashMap<[u8; 48], nklave_core::state::validator::ValidatorState> {
         self.service.validator_states()
     }
+}
+
+fn restore_service(
+    data_dir: &std::path::Path,
+    keypairs: Vec<BlsKeypair>,
+) -> Result<(SigningService, DecisionLog)> {
+    let checkpoint_path = data_dir.join("checkpoint.json");
+    let log_path = data_dir.join("decisions.log");
+    let decision_log = DecisionLog::open(&log_path)
+        .with_context(|| format!("Failed to open decision log: {}", log_path.display()))?;
+
+    let (signing_service, records) = if checkpoint_path.try_exists()? {
+        tracing::info!(path = %checkpoint_path.display(), "Loading state from checkpoint");
+        let checkpoint = Checkpoint::load(&checkpoint_path).context("Failed to load checkpoint")?;
+        let integrity = checkpoint.restore_integrity();
+        let service = SigningService::with_state(keypairs, checkpoint.validators, integrity);
+        let records = if decision_log.last_sequence() > checkpoint.sequence {
+            decision_log
+                .replay_from(checkpoint.sequence + 1)
+                .context("Failed to replay decision log")?
+        } else {
+            Vec::new()
+        };
+        (service, records)
+    } else {
+        let records = decision_log
+            .replay()
+            .context("Failed to replay decision log")?;
+        (SigningService::new(keypairs), records)
+    };
+
+    // replay_records skips already-applied sequences. Every record selected above must be new.
+    let expected = records.len() as u64;
+    let replayed = signing_service
+        .replay_records(records)
+        .context("Failed to verify and replay decision log")?;
+    anyhow::ensure!(
+        replayed == expected,
+        "Duplicate or out-of-order sequence in decision log"
+    );
+
+    Ok((signing_service, decision_log))
 }
 
 #[tokio::main]
@@ -112,48 +154,7 @@ async fn main() -> Result<()> {
 
     // Load or initialize state
     let checkpoint_path = config.data_dir.join("checkpoint.json");
-    let log_path = config.data_dir.join("decisions.log");
-
-    let signing_service = if checkpoint_path.exists() {
-        // Load from checkpoint
-        tracing::info!(path = %checkpoint_path.display(), "Loading state from checkpoint");
-        let checkpoint =
-            Checkpoint::load(&checkpoint_path).with_context(|| "Failed to load checkpoint")?;
-
-        let integrity = checkpoint.restore_integrity();
-        let service = SigningService::with_state(keypairs, checkpoint.validators, integrity);
-
-        // Replay log entries after checkpoint
-        if log_path.exists() {
-            let log =
-                DecisionLog::open(&log_path).with_context(|| "Failed to open decision log")?;
-
-            if log.last_sequence() > checkpoint.sequence {
-                tracing::info!(
-                    checkpoint_seq = checkpoint.sequence,
-                    log_seq = log.last_sequence(),
-                    "Replaying log entries after checkpoint"
-                );
-
-                // Get records to replay
-                let records = log
-                    .replay_from(checkpoint.sequence + 1)
-                    .with_context(|| "Failed to replay log")?;
-
-                // Replay them
-                service
-                    .replay_records(records)
-                    .with_context(|| "Failed to apply replayed records")?;
-            }
-        }
-
-        service
-    } else {
-        // Start fresh
-        tracing::info!("No checkpoint found, starting with fresh state");
-        SigningService::new(keypairs)
-    };
-
+    let (signing_service, decision_log) = restore_service(&config.data_dir, keypairs)?;
     let signing_service = Arc::new(signing_service);
 
     // Start checkpoint scheduler if configured
@@ -180,11 +181,6 @@ async fn main() -> Result<()> {
         tracing::info!("Checkpoint scheduler disabled (interval = 0)");
         None
     };
-
-    // Initialize decision log
-    let decision_log = DecisionLog::open(&log_path)
-        .with_context(|| format!("Failed to open decision log: {}", log_path.display()))?;
-    tracing::info!(path = %log_path.display(), "Decision log opened");
 
     // Create app state
     let state = Arc::new(AppState::with_full_config(
@@ -443,4 +439,71 @@ async fn shutdown_signal() {
     }
 
     tracing::info!("Shutdown signal received");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nklave_core::{RefusalCode, SigningServiceError};
+
+    #[test]
+    fn restore_log_without_checkpoint() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let key = BlsKeypair::generate();
+        let pubkey = key.public_key_bytes();
+        {
+            let (service, mut log) = restore_service(dir.path(), vec![key.clone()])?;
+            let block = service.sign_block_proposal(&pubkey, 100, [1; 32])?;
+            log.append(&block.decision_record)?;
+            let vote = service.sign_attestation(&pubkey, 10, 11, [2; 32])?;
+            log.append(&vote.decision_record)?;
+        }
+
+        let (service, mut log) = restore_service(dir.path(), vec![key])?;
+        let next = service.sign_block_proposal(&pubkey, 101, [3; 32])?;
+        log.append(&next.decision_record)?;
+        assert_eq!(log.last_sequence(), 3);
+        assert!(matches!(
+            service.sign_block_proposal(&pubkey, 100, [4; 32]),
+            Err(SigningServiceError::SlashingProtection(
+                RefusalCode::DoubleProposal
+            ))
+        ));
+        assert!(matches!(
+            service.sign_attestation(&pubkey, 10, 11, [5; 32]),
+            Err(SigningServiceError::SlashingProtection(
+                RefusalCode::DoubleVote
+            ))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn reject_invalid_log_without_checkpoint() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("decisions.log");
+        let check_error = |expected: &str| {
+            let err = restore_service(dir.path(), vec![])
+                .err()
+                .expect("startup must fail");
+            assert!(format!("{err:#}").contains(expected), "{err:#}");
+        };
+        std::fs::write(&path, "invalid json")?;
+        check_error("Parse error");
+
+        let key = BlsKeypair::generate();
+        let pubkey = key.public_key_bytes();
+        let service = SigningService::new(vec![key]);
+        let mut record = service
+            .sign_block_proposal(&pubkey, 100, [1; 32])?
+            .decision_record;
+        let line = serde_json::to_string(&record)?;
+        std::fs::write(&path, format!("{line}\n{line}\n"))?;
+        check_error("sequence");
+
+        record.prev_state_hash = [42; 32];
+        std::fs::write(&path, serde_json::to_string(&record)?)?;
+        check_error("Hash mismatch");
+        Ok(())
+    }
 }
