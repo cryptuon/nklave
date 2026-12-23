@@ -395,6 +395,17 @@ pub enum CosmosSignedMsgType {
     Proposal,
 }
 
+impl CosmosSignedMsgType {
+    /// Consensus order in CometBFT file signer state, distinct from wire type IDs.
+    pub(crate) fn step(self) -> u8 {
+        match self {
+            Self::Proposal => 1,
+            Self::Prevote => 2,
+            Self::Precommit => 3,
+        }
+    }
+}
+
 /// Information about a signed vote in Cosmos
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CosmosSignedVote {
@@ -418,12 +429,59 @@ pub struct CosmosState {
 
     /// Highest height we've signed at
     pub highest_height: i64,
+
+    /// Inclusive signing boundary imported without replayable vote data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) imported_hrs: Option<(i64, i32, u8)>,
+
+    /// Retain the last local position even after pruning votes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_signed_hrs: Option<(i64, i32, u8)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CosmosImportError {
+    #[error("invalid Cosmos height/round/step {0:?}")]
+    Invalid((i64, i32, u8)),
+    #[error("Cosmos state regression: cannot import {0:?} over highest height {1}, last known position {2:?}")]
+    Regression((i64, i32, u8), i64, (i64, i32, u8)),
 }
 
 impl CosmosState {
     /// Create a new empty Cosmos state
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Import a height, round and CometBFT file signer step without lowering state.
+    pub fn import_hrs(
+        &mut self,
+        height: i64,
+        round: i32,
+        step: u8,
+    ) -> Result<(), CosmosImportError> {
+        let incoming = (height, round, step);
+        if height < 0 || round < 0 || step > 3 || (height == 0 && incoming != (0, 0, 0)) {
+            return Err(CosmosImportError::Invalid(incoming));
+        }
+        let current = self
+            .imported_hrs
+            .max(self.last_signed_hrs)
+            .unwrap_or_default();
+        // Older checkpoints may have only the height and no recoverable round or step.
+        if incoming < current
+            || height < self.highest_height
+            || (height == self.highest_height && current.0 < height)
+        {
+            return Err(CosmosImportError::Regression(
+                incoming,
+                self.highest_height,
+                current,
+            ));
+        }
+        self.highest_height = height;
+        self.imported_hrs = Some(incoming);
+        Ok(())
     }
 
     /// Get the signed vote at a specific (height, round, type), if any
@@ -449,6 +507,9 @@ impl CosmosState {
             .unwrap_or_default()
             .as_secs();
 
+        self.last_signed_hrs = self
+            .last_signed_hrs
+            .max(Some((height, round, msg_type.step())));
         self.signed_votes.insert(
             (height, round, msg_type),
             CosmosSignedVote {
@@ -697,5 +758,15 @@ mod tests {
 
         // Now for source < 5, max target should be 12
         assert_eq!(history.get_max_target_for_source_lt(5), Some(12));
+    }
+
+    #[test]
+    fn cosmos_import_checks_local_votes_even_after_pruning() {
+        let mut state = CosmosState::new();
+        state.record_vote(123, 4, CosmosSignedMsgType::Precommit, None);
+        state.record_vote(123, 4, CosmosSignedMsgType::Proposal, Some([1; 32]));
+        state.prune(124);
+        assert!(state.import_hrs(123, 4, 2).is_err());
+        state.import_hrs(123, 5, 1).unwrap();
     }
 }
