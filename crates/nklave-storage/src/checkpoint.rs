@@ -321,4 +321,46 @@ mod tests {
         assert_eq!(loaded.sequence, checkpoint.sequence);
         assert_eq!(loaded.state_hash, checkpoint.state_hash);
     }
+
+    #[test]
+    fn checkpoint_preserves_signing_history() {
+        use nklave_core::policy::ethereum::EthereumPolicy;
+        use nklave_core::policy::types::{PolicyDecision, RefusalCode};
+        use nklave_core::state::validator::CosmosSignedMsgType::Precommit;
+
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("checkpoint.json");
+        let mut eth = ValidatorState::new_ethereum([1; 48]);
+        eth.record_attestation_signing(5, 10, [3; 32]);
+        let mut cosmos = ValidatorState::new_cosmos([2; 32]);
+        cosmos
+            .cosmos_state_mut()
+            .unwrap()
+            .record_vote(42, 1, Precommit, Some([4; 32]));
+        let cosmos_key = cosmos.pubkey;
+        let validators = HashMap::from([(eth.pubkey, eth), (cosmos_key, cosmos)]);
+        Checkpoint::new(&StateIntegrity::new(), validators)
+            .save_atomic(&path, 1)
+            .unwrap();
+
+        let loaded = Checkpoint::load(&path).unwrap();
+        let eth = &loaded.validators[&[1; 48]];
+        assert_eq!(eth.get_attestation_signing_root(5, 10), Some(&[3; 32]));
+        let policy = EthereumPolicy::new();
+        assert_eq!(
+            policy.check_attestation(eth, 6, 11, &[5; 32]),
+            PolicyDecision::Allow
+        );
+        for (source, target) in [(3, 12), (6, 9)] {
+            assert_eq!(
+                policy.check_attestation(eth, source, target, &[5; 32]),
+                PolicyDecision::Refuse(RefusalCode::SurroundVote)
+            );
+        }
+        let cosmos = loaded.validators[&cosmos_key].cosmos_state().unwrap();
+        assert_eq!(
+            cosmos.get_signed_vote(42, 1, Precommit).unwrap().block_hash,
+            Some([4; 32])
+        );
+    }
 }
