@@ -4,6 +4,27 @@
 
 This document specifies how Nklave integrates with Cosmos/CometBFT validator nodes as a remote signer, providing double-signing prevention for Tendermint consensus.
 
+## Migrating from tmkms or the file signer
+
+nklave is experimental and unaudited. Use test validators only. Stop both
+signers before importing and keep the old signer offline. Back up the data
+directory and verify that the state file belongs to the intended chain and
+Ed25519 public key. The file alone cannot establish that association.
+
+Use the chain's tmkms `state_file` or CometBFT's `data/priv_validator_state.json`
+as the input. Supply the 32-byte public key in hex and the nklave data directory.
+
+```sh
+slashing-protection import-cosmos-state --pubkey "$PUBKEY_HEX" \
+  --input "$STATE_FILE" --data-dir ./data
+```
+
+The command updates `checkpoint.json` and refuses a lower height, round or
+step. It reports CometBFT steps (proposal 1, prevote 2, precommit 3), converting
+tmkms steps 0–2. The Cosmos policy refuses signing at or before the imported
+position because the import does not restore signatures for replay. The server
+does not yet start the Cosmos signer.
+
 ## Protocol Options
 
 ### 1. Tendermint Privval Protocol (Recommended)

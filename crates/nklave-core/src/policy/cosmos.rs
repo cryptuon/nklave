@@ -103,6 +103,14 @@ impl CosmosPolicy {
         msg_type: CosmosSignedMsgType,
         block_hash: Option<[u8; 32]>,
     ) -> PolicyDecision {
+        // The old signer cannot supply a safe replay for an imported position.
+        if state
+            .imported_hrs
+            .is_some_and(|last| (height, round, msg_type.step()) <= last)
+        {
+            return PolicyDecision::Refuse(RefusalCode::CosmosDoubleSigning);
+        }
+
         // Check if we've already signed at this (height, round, type)
         if let Some(existing) = state.get_signed_vote(height, round, msg_type) {
             if existing.block_hash == block_hash {

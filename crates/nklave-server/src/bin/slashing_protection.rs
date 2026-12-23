@@ -1,9 +1,8 @@
-//! EIP-3076 Slashing Protection CLI
-//!
-//! Import and export slashing protection data in EIP-3076 interchange format.
+//! Import Cosmos signer state and import/export EIP-3076 slashing protection data.
 
 use anyhow::{Context, Result};
-use nklave_storage::{Checkpoint, Eip3076Interchange};
+use nklave_core::{StateIntegrity, ValidatorState};
+use nklave_storage::{Checkpoint, DecisionLog, Eip3076Interchange};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -16,6 +15,7 @@ fn main() -> Result<()> {
     }
 
     match args[1].as_str() {
+        "import-cosmos-state" => cmd_import_cosmos(&args[2..])?,
         "import" => cmd_import(&args[2..])?,
         "export" => cmd_export(&args[2..])?,
         "--help" | "-h" | "help" => print_help(),
@@ -30,7 +30,7 @@ fn main() -> Result<()> {
 }
 
 fn print_help() {
-    println!("slashing-protection - EIP-3076 Slashing Protection CLI");
+    println!("slashing-protection - Slashing Protection CLI");
     println!();
     println!("USAGE:");
     println!("    slashing-protection <COMMAND> [OPTIONS]");
@@ -38,11 +38,17 @@ fn print_help() {
     println!("COMMANDS:");
     println!("    import    Import slashing protection data from EIP-3076 JSON");
     println!("    export    Export slashing protection data to EIP-3076 JSON");
+    println!("    import-cosmos-state    Import tmkms or CometBFT signer state");
     println!("    help      Print this help message");
     println!();
     println!("IMPORT OPTIONS:");
     println!("    -i, --input <FILE>      Input EIP-3076 JSON file");
     println!("    -d, --data-dir <DIR>    Data directory containing checkpoint (default: ./data)");
+    println!();
+    println!("IMPORT-COSMOS-STATE OPTIONS:");
+    println!("    --pubkey <HEX>          32-byte Ed25519 public key");
+    println!("    -i, --input <FILE>      tmkms or CometBFT state JSON");
+    println!("    -d, --data-dir <DIR>    Checkpoint directory (default: ./data)");
     println!();
     println!("EXPORT OPTIONS:");
     println!("    -o, --output <FILE>     Output EIP-3076 JSON file");
@@ -132,6 +138,125 @@ fn cmd_import(args: &[String]) -> Result<()> {
     println!("Successfully imported slashing protection data");
     println!("Checkpoint saved to: {}", checkpoint_path.display());
 
+    Ok(())
+}
+
+// tmkms includes block_id (even for nil votes) and numbers steps from zero.
+// CometBFT reserves step zero for an unsigned state.
+#[derive(serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum CosmosFile {
+    Tmkms {
+        height: String,
+        round: String,
+        step: u8,
+        block_id: serde_json::Value,
+    },
+    Comet {
+        height: String,
+        round: i32,
+        step: u8,
+        signature: Option<String>,
+        signbytes: Option<String>,
+    },
+}
+
+impl CosmosFile {
+    fn position(self) -> Result<(i64, i32, u8)> {
+        match self {
+            Self::Tmkms {
+                height,
+                round,
+                step,
+                block_id,
+            } => {
+                anyhow::ensure!(
+                    block_id.is_null() || block_id.is_object(),
+                    "invalid tmkms block_id"
+                );
+                anyhow::ensure!(step <= 2, "invalid tmkms step {step}");
+                let height = height.parse()?;
+                let round = round.parse()?;
+                let step = if (height, round, step) == (0, 0, 0) {
+                    0
+                } else {
+                    step + 1
+                };
+                Ok((height, round, step))
+            }
+            Self::Comet {
+                height,
+                round,
+                step,
+                signature,
+                signbytes,
+            } => {
+                anyhow::ensure!(
+                    signature.is_some() == signbytes.is_some(),
+                    "incomplete CometBFT signature/signbytes pair"
+                );
+                Ok((height.parse()?, round, step))
+            }
+        }
+    }
+}
+
+fn cmd_import_cosmos(args: &[String]) -> Result<()> {
+    let mut input = None;
+    let mut directory = None;
+    let mut key = None;
+    for pair in args.chunks(2) {
+        let value = pair
+            .get(1)
+            .context("Missing import-cosmos-state option value")?;
+        match pair[0].as_str() {
+            "-i" | "--input" if input.is_none() => input = Some(value),
+            "-d" | "--data-dir" if directory.is_none() => directory = Some(PathBuf::from(value)),
+            "--pubkey" if key.is_none() => key = Some(value.as_str()),
+            option => anyhow::bail!("Unknown or duplicate option {option}"),
+        }
+    }
+    let key = key.context("Missing --pubkey")?;
+    let mut pubkey = [0; 32];
+    hex::decode_to_slice(key.strip_prefix("0x").unwrap_or(key), &mut pubkey)
+        .context("Expected a 32-byte hex Ed25519 public key")?;
+    let input = input.context("Missing --input")?;
+    let file: CosmosFile = serde_json::from_slice(
+        &std::fs::read(input).with_context(|| format!("Failed to read {input}"))?,
+    )
+    .context("Expected tmkms or CometBFT signer state")?;
+    let (height, round, step) = file.position()?;
+
+    let path = directory
+        .unwrap_or_else(|| PathBuf::from("./data"))
+        .join("checkpoint.json");
+    let mut checkpoint = if path.try_exists()? {
+        Checkpoint::load(&path).context("Failed to load existing checkpoint")?
+    } else {
+        Checkpoint::new(&StateIntegrity::new(), HashMap::new())
+    };
+    let log = path.with_file_name("decisions.log");
+    if log.try_exists()? {
+        anyhow::ensure!(
+            DecisionLog::open(log)?.last_sequence() <= checkpoint.sequence,
+            "Decision log is newer than the checkpoint. Recover and checkpoint before importing"
+        );
+    }
+    let new = ValidatorState::new_cosmos(pubkey);
+    let padded = new.pubkey;
+    let validator = checkpoint.validators.entry(padded).or_insert(new);
+    anyhow::ensure!(validator.pubkey == padded, "Checkpoint public key mismatch");
+    validator
+        .cosmos_state_mut()
+        .context("Existing validator is not Cosmos")?
+        .import_hrs(height, round, step)?;
+    checkpoint
+        .save_atomic(&path, 0)
+        .context("Failed to save checkpoint")?;
+    println!(
+        "Imported Cosmos height {height}, round {round}, CometBFT step {step} into {}",
+        path.display()
+    );
     Ok(())
 }
 
