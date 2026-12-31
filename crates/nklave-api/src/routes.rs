@@ -272,15 +272,16 @@ pub fn create_router_with_config(state: Arc<AppState>, config: ApiConfig) -> Rou
         .route("/readyz", get(readyz))
         // Web3Signer API endpoints
         .route("/api/v1/eth2/publicKeys", get(list_public_keys))
-        .route("/api/v1/eth2/sign/:identifier", post(sign))
+        .route("/api/v1/eth2/sign/{identifier}", post(sign))
         // Admin endpoints
         .route("/reload", post(reload))
         .route("/status", get(status))
         .route("/admin/state", get(admin_state))
         .route("/admin/checkpoint", post(admin_checkpoint))
-        .layer(TimeoutLayer::new(Duration::from_secs(
-            config.request_timeout_secs,
-        )))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(config.request_timeout_secs),
+        ))
         .layer(ConcurrencyLimitLayer::new(config.max_concurrent_requests))
         .with_state(state)
 }
@@ -317,7 +318,7 @@ pub fn create_router_with_auth(state: Arc<AppState>, config: FullApiConfig) -> R
         .route("/readyz", get(readyz))
         // Web3Signer API endpoints
         .route("/api/v1/eth2/publicKeys", get(list_public_keys))
-        .route("/api/v1/eth2/sign/:identifier", post(sign))
+        .route("/api/v1/eth2/sign/{identifier}", post(sign))
         // Admin endpoints
         .route("/reload", post(reload))
         .route("/status", get(status))
@@ -345,9 +346,10 @@ pub fn create_router_with_auth(state: Arc<AppState>, config: FullApiConfig) -> R
 
     // Apply common layers
     router_with_auth
-        .layer(TimeoutLayer::new(Duration::from_secs(
-            config.api.request_timeout_secs,
-        )))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(config.api.request_timeout_secs),
+        ))
         .layer(ConcurrencyLimitLayer::new(
             config.api.max_concurrent_requests,
         ))
@@ -947,7 +949,7 @@ pub fn create_router_with_ui(state: Arc<AppState>, config: ApiConfig) -> Router 
         .route("/readyz", get(readyz))
         // Web3Signer API endpoints
         .route("/api/v1/eth2/publicKeys", get(list_public_keys))
-        .route("/api/v1/eth2/sign/:identifier", post(sign))
+        .route("/api/v1/eth2/sign/{identifier}", post(sign))
         // Dashboard API endpoints
         .route("/api/v1/decisions", get(list_decisions))
         .route("/api/v1/metrics/summary", get(metrics_summary))
@@ -958,9 +960,10 @@ pub fn create_router_with_ui(state: Arc<AppState>, config: ApiConfig) -> Router 
         .route("/admin/checkpoint", post(admin_checkpoint))
         // UI fallback - serves static assets or index.html for SPA routing
         .fallback(ui::serve_ui)
-        .layer(TimeoutLayer::new(Duration::from_secs(
-            config.request_timeout_secs,
-        )))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(config.request_timeout_secs),
+        ))
         .layer(ConcurrencyLimitLayer::new(config.max_concurrent_requests))
         .with_state(state)
 }
@@ -975,7 +978,7 @@ pub fn create_router_with_ui_and_auth(state: Arc<AppState>, config: FullApiConfi
         .route("/readyz", get(readyz))
         // Web3Signer API endpoints
         .route("/api/v1/eth2/publicKeys", get(list_public_keys))
-        .route("/api/v1/eth2/sign/:identifier", post(sign))
+        .route("/api/v1/eth2/sign/{identifier}", post(sign))
         // Dashboard API endpoints
         .route("/api/v1/decisions", get(list_decisions))
         .route("/api/v1/metrics/summary", get(metrics_summary))
@@ -1008,9 +1011,10 @@ pub fn create_router_with_ui_and_auth(state: Arc<AppState>, config: FullApiConfi
 
     // Apply common layers
     router_with_auth
-        .layer(TimeoutLayer::new(Duration::from_secs(
-            config.api.request_timeout_secs,
-        )))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(config.api.request_timeout_secs),
+        ))
         .layer(ConcurrencyLimitLayer::new(
             config.api.max_concurrent_requests,
         ))

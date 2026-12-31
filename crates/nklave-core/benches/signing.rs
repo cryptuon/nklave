@@ -1,7 +1,8 @@
 //! Performance benchmarks for signing operations
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use nklave_core::{BlsKeypair, SigningService, SigningType};
+use std::hint::black_box;
 
 fn bench_bls_sign(c: &mut Criterion) {
     let keypair = BlsKeypair::generate();

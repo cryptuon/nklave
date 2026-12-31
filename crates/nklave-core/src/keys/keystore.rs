@@ -140,10 +140,9 @@ impl Keystore {
 
                 // Convert n to log2(n) for scrypt params
                 let log_n = (params.n as f64).log2() as u8;
-                let scrypt_params =
-                    ScryptParams::new(log_n, params.r, params.p, params.dklen as usize).map_err(
-                        |e| KeystoreError::InvalidKdf(format!("Invalid scrypt params: {:?}", e)),
-                    )?;
+                let scrypt_params = ScryptParams::new(log_n, params.r, params.p).map_err(|e| {
+                    KeystoreError::InvalidKdf(format!("Invalid scrypt params: {:?}", e))
+                })?;
 
                 let mut dk = [0u8; 32];
                 scrypt(password.as_bytes(), &salt, &scrypt_params, &mut dk)

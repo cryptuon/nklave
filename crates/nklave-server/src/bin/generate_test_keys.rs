@@ -112,7 +112,7 @@ fn create_keystore(keypair: &BlsKeypair, password: &str) -> Result<String> {
     fill_random(&mut iv);
 
     // Derive key using scrypt (simplified parameters for testing)
-    let scrypt_params = scrypt::Params::new(14, 8, 1, 32).unwrap(); // n=16384
+    let scrypt_params = scrypt::Params::new(14, 8, 1).unwrap(); // n=16384
     let mut decryption_key = [0u8; 32];
     scrypt::scrypt(
         password.as_bytes(),
