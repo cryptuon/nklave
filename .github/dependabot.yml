@@ -29,6 +29,13 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # TypeScript 7 (native port) drops lib/tsc, which vue-tsc requires.
+      - dependency-name: "typescript"
+        versions: [">=7"]
+      # Tailwind 4 needs a CSS/config migration (@tailwindcss/postcss, @theme); do it as its own change.
+      - dependency-name: "tailwindcss"
+        versions: [">=4"]
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
