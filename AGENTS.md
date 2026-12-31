@@ -58,5 +58,5 @@ The UI (`ui/`, Vue 3 + Vite) is not built in CI. The server embeds the committed
 - Look for issues labelled [`agent-ready`](https://github.com/cryptuon/nklave/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready): they name the files involved and list "Done when" criteria.
 - All open work is on the roadmap board: https://github.com/orgs/cryptuon/projects/1
 - Comment on the issue to claim it, keep the PR to one issue, and link it with `Fixes #N`.
-- Security issues: follow `SECURITY.md`, never a public issue or PR description with exploit details.
+- Security issues: follow `SECURITY.md` (public issues with the `security` label by default; private reporting only when a finding must stay private).
 - See `CONTRIBUTING.md` for the PR flow.

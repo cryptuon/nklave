@@ -4,10 +4,10 @@ nklave is security software: its job is to refuse slashable signatures. A bug th
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately. Do not open a public issue, pull request or discussion.
+nklave is pre-launch. Security findings are tracked in **public issues** on purpose, so that fixes and discussion stay visible.
 
-1. **Preferred:** use GitHub private vulnerability reporting. Go to the [Security tab](https://github.com/cryptuon/nklave/security) and choose **Report a vulnerability**.
-2. **Fallback:** email **contact@cryptuon.com** with "nklave security" in the subject.
+1. **Default:** open an issue with the `security` label: https://github.com/cryptuon/nklave/issues/new
+2. **If a finding must stay private** (for example, it affects a deployment someone else runs), use **[Report a vulnerability](https://github.com/cryptuon/nklave/security/advisories/new)** instead, or email **contact@cryptuon.com** with "nklave security" in the subject.
 
 Please include:
 
@@ -22,7 +22,7 @@ We aim to acknowledge reports within 3 working days.
 
 We will work with you to confirm the issue, agree on severity and prepare a fix. Please:
 
-- Allow a reasonable window for a fix before public disclosure
+- If you reported privately, allow a reasonable window for a fix before disclosing it publicly
 - Use throwaway keys on a local setup or a public testnet (Hoodi or Ephemery), never real validator keys or other people's infrastructure
 - Do not use the issue beyond what is needed to demonstrate it
 
@@ -38,7 +38,7 @@ Out of scope:
 - Problems caused only by running without authentication or TLS, which the README marks as development-only
 - Attacks that need physical access to the machine
 
-Known limitations are tracked in public issues, for example signing-root verification (#1). Reporting a new way to exploit one of them is still welcome through the private channels above.
+Known limitations are tracked in public issues, for example signing-root verification (#1). New ways to exploit one of them are welcome as issues too, or through the private channels above if they must stay private.
 
 ## Supported versions
 
