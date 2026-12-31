@@ -8,18 +8,15 @@ FROM node:26-slim AS frontend-builder
 
 WORKDIR /ui
 
-# Install pnpm
-RUN npm install -g pnpm
+# Copy package files first for dependency caching (the repo ships package-lock.json)
+COPY ui/package.json ui/package-lock.json ./
 
-# Copy package files first for dependency caching
-COPY ui/package.json ui/pnpm-lock.yaml* ./
-
-# Install dependencies (fallback if no lockfile)
-RUN pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+# Install dependencies from the lockfile
+RUN npm ci --no-audit --no-fund
 
 # Copy source and build
 COPY ui/ ./
-RUN pnpm build
+RUN npm run build
 
 # =============================================================================
 # Stage 2: Build Rust Backend
