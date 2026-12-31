@@ -220,8 +220,8 @@ pub enum Eip3076Error {
     Serialize(String),
 
     #[error(
-        "Unsupported interchange format version {0:?}, expected {}",
-        Eip3076Interchange::VERSION
+        "Unsupported interchange format version {0:?}, expected {expected}",
+        expected = Eip3076Interchange::VERSION
     )]
     UnsupportedVersion(String),
 

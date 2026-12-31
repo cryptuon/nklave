@@ -9,7 +9,7 @@
 //!
 //! The HMAC chain ensures that any modification to past entries is detectable.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use nklave_core::state::integrity::DecisionRecord;
 use sha2::Sha256;
 use std::fs::{File, OpenOptions};

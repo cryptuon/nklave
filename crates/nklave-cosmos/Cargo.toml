@@ -17,11 +17,11 @@ description = "Cosmos/CometBFT remote signer protocol (Tendermint PrivValidator)
 nklave-core = { workspace = true }
 
 # Tendermint protobuf types
-tendermint-proto = "0.39"
+tendermint-proto = "0.41"
 
 # gRPC
-tonic = "0.12"
-prost = "0.13"
+tonic = "0.14"
+prost = "0.14"
 
 # Async runtime
 tokio = { workspace = true }

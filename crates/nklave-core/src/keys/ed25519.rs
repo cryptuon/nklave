@@ -30,7 +30,7 @@ impl Ed25519SecretKey {
 
     /// Generate a new random secret key
     pub fn random() -> Self {
-        let mut csprng = rand::thread_rng();
+        let mut csprng = rand::rng();
         let inner = SigningKey::generate(&mut csprng);
         Self { inner }
     }

@@ -45,4 +45,4 @@ tracing-subscriber = { workspace = true }
 # Formatting
 hex = { workspace = true }
 chrono = { version = "0.4", features = ["serde"] }
-comfy-table = "7"
+comfy-table = "8"

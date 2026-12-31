@@ -16,6 +16,10 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    ignore:
+      # bincode 3.x is a compile_error stub (upstream abandoned); 2.x changes the storage API/format.
+      - dependency-name: "bincode"
+        versions: [">=2"]
     open-pull-requests-limit: 5
 
   - package-ecosystem: npm
