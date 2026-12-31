@@ -80,7 +80,7 @@ fn main() -> Result<()> {
 
     println!("\nKeys saved to: {}", output_dir.display());
     println!("\nTo use these keys with nklave:");
-    println!("  export NKLAVE_KEYSTORE_PASSWORD={}", password);
+    println!("  export NKLAVE_KEYSTORE_PASSWORD='<the keystore password you chose>'");
     println!("  cargo run --release");
 
     Ok(())
