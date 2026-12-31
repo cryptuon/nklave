@@ -1,7 +1,7 @@
 # Mock Beacon Node for Integration Testing
 # This is a placeholder - implement the mock beacon node in Rust or use a scripted solution
 
-FROM rust:1.75-slim-bookworm AS builder
+FROM rust:1.100-slim-bookworm AS builder
 
 WORKDIR /build
 COPY . .
